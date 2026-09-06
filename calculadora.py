@@ -28,4 +28,5 @@ def main():
         else:
             print("Operación no válida. Intente de nuevo.")
 
-main()
+
+    main() #para ejecutar la funcion
