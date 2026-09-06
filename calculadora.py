@@ -1,3 +1,4 @@
+from resta import restar
 def main():
     while True:
         print("Seleccione una operación:")
@@ -20,7 +21,7 @@ def main():
             resultado = op1 + op2
             print("El resultado de la suma es:", resultado)
         elif operador == "-":
-            print("El resultado de la resta es:")
+            print("El resultado de la resta es:" + str(restar(op1, op2)))
         elif operador == "*":
             print("El resultado de la multiplicación es:")
         elif operador == "/":
@@ -28,4 +29,5 @@ def main():
         else:
             print("Operación no válida. Intente de nuevo.")
 
-main()
+
+    main() #para ejecutar la funcion
