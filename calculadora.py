@@ -17,7 +17,8 @@ def main():
 
 
         if operador == "+":
-            print("El resultado de la suma es:")
+            resultado = op1 + op2
+            print("El resultado de la suma es:", resultado)
         elif operador == "-":
             print("El resultado de la resta es:")
         elif operador == "*":
@@ -26,3 +27,5 @@ def main():
             print("El resultado de la división es:")
         else:
             print("Operación no válida. Intente de nuevo.")
+
+main()
