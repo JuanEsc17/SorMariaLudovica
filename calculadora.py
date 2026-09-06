@@ -1,0 +1,28 @@
+def main():
+    while True:
+        print("Seleccione una operación:")
+        print("+. Sumar")
+        print("-. Restar")
+        print("*. Multiplicar")
+        print("/. Dividir")
+        print("0. Salir")
+
+        operador = input("Ingrese un opcion: ")
+        if operador == "0":
+            print("Saliendo de la calculadora.")
+            break
+        
+        op1 = float(input("Ingrese el primer número: "))
+        op2 = float(input("Ingrese el segundo número: "))
+
+
+        if operador == "+":
+            print("El resultado de la suma es:")
+        elif operador == "-":
+            print("El resultado de la resta es:")
+        elif operador == "*":
+            print("El resultado de la multiplicación es:")
+        elif operador == "/":
+            print("El resultado de la división es:")
+        else:
+            print("Operación no válida. Intente de nuevo.")
