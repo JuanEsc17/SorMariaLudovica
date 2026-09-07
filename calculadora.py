@@ -15,8 +15,12 @@ def main():
             print("Saliendo de la calculadora.")
             break
         
-        op1 = float(input("Ingrese el primer número: "))
-        op2 = float(input("Ingrese el segundo número: "))
+        try:
+            op1 = float(input("Ingrese el primer número: "))
+            op2 = float(input("Ingrese el segundo número: "))
+        except ValueError:
+            print("Error: Debe ingresar solo números.")
+            continue
 
 
         if operador == "+":
