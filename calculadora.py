@@ -1,4 +1,6 @@
 from resta import restar
+from division import dividir
+
 def main():
     while True:
         print("Seleccione una operación:")
@@ -25,7 +27,7 @@ def main():
         elif operador == "*":
             print("El resultado de la multiplicación es:")
         elif operador == "/":
-            print("El resultado de la división es:")
+            print("El resultado de la división es:" + str(dividir(op1, op2)))
         else:
             print("Operación no válida. Intente de nuevo.")
 
