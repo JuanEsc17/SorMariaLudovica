@@ -32,4 +32,4 @@ def main():
             print("Operación no válida. Intente de nuevo.")
 
 
-    main() #para ejecutar la funcion
+main() #para ejecutar la funcion
