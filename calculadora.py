@@ -1,5 +1,6 @@
 from resta import restar
 from division import dividir
+from suma import sumar
 
 def main():
     while True:
@@ -20,8 +21,7 @@ def main():
 
 
         if operador == "+":
-            resultado = op1 + op2
-            print("El resultado de la suma es:", resultado)
+            print("El resultado de la suma es:" + str(sumar(op1, op2)))
         elif operador == "-":
             print("El resultado de la resta es:" + str(restar(op1, op2)))
         elif operador == "*":
