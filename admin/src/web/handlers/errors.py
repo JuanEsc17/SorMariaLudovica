@@ -14,3 +14,11 @@ def not_found(error):
         description='Lo sentimos, la página que estás buscando no existe.'
     )
     return render_template('error.html', error=error_info), 404
+
+def unauthorized(error):
+    error_info = HTTPError(
+        code=401,
+        message='No autorizado',
+        description='No tenés permiso para acceder a esta página.'
+    )
+    return render_template('error.html', error=error_info), 401
