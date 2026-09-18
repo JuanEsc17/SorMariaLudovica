@@ -15,6 +15,11 @@ header {
     text-align: center;
 }
 
+header h1 {
+    color: white;
+    margin: 0;
+}
+
 /* Navegación */
 nav {
     background-color: #444;
@@ -40,7 +45,7 @@ main {
     background-color: white;
 }
 
-/* Títulos */
+/* Títulos del contenido */
 h1, h2 {
     color: #333;
 }
