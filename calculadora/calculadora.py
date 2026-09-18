@@ -1,7 +1,7 @@
-from resta import restar
-from division import dividir
-from suma import sumar
-from multiplicacion import multiplicar
+from calculadora.resta import restar
+from calculadora.division import dividir
+from calculadora.suma import sumar
+from calculadora.multiplicacion import multiplicar
 
 def main():
     while True:
