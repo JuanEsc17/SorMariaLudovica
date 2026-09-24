@@ -2,6 +2,8 @@ from flask import Flask
 from flask import render_template
 from src.web.handlers import errors
 
+from .config import config
+
 
 def create_app(env="development"):
     app = Flask(
@@ -9,6 +11,8 @@ def create_app(env="development"):
         template_folder="templates",
         static_folder="../../static"
     )
+
+    app.config.from_object(config[env])
 
     @app.route('/')
     def home():
