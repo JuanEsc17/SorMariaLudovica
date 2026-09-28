@@ -110,3 +110,5 @@ MANIFEST
 ehthumbs.db
 Thumbs.db
 .vscode/settings.json
+.agents/
+AGENTS.md
