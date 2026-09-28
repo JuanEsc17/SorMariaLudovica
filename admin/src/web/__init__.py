@@ -5,12 +5,9 @@ from src.web.handlers import errors
 from .config import config
 
 
-def create_app(env="development"):
+def create_app(env="development", static_folder="../../static"):
     app = Flask(
-        __name__,
-        template_folder="templates",
-        static_folder="../../static"
-    )
+        __name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
 
