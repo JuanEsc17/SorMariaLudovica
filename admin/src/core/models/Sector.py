@@ -2,6 +2,8 @@ from datetime import datetime
 from sqlalchemy import func
 from src.core.database import db
 
+# Esto va a tener relacion 1 a N con jefes de servicio, personal, pedidos y cupos.
+
 class Sector(db.Model):
     """Representa un sector o servicio del hospital."""
     __tablename__ = "sectors"

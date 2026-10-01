@@ -2,6 +2,8 @@ from datetime import datetime
 from sqlalchemy import func
 from src.core.database import db
 
+#Item 8 -> Pagina 20
+
 class SystemConfiguration(db.Model):
     """Ajustes generales del sistema (registro único)."""
     __tablename__ = "system_configurations"
