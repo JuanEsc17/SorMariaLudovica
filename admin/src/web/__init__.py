@@ -4,12 +4,9 @@ from src.web.handlers import errors
 from .config import config
 from src.web.controllers import sectors, menu, personnel
 
-def create_app(env="development"):
+def create_app(env="development", static_folder="../../static"):
     app = Flask(
-        __name__,
-        template_folder="templates",
-        static_folder="../../static"
-    )
+        __name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
     db.init_app(app)
