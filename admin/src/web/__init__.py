@@ -12,6 +12,7 @@ def create_app(env="development"):
     )
 
     app.config.from_object(config[env])
+    db.init_app(app)
 
     @app.route('/')
     def home():
