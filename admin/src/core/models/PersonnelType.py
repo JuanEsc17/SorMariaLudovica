@@ -1,11 +1,13 @@
 from datetime import datetime
-from sqlalchemy import func
+from sqlalchemy import func, String, DateTime
+from sqlalchemy.orm import Mapped, mapped_column
 from src.core.database import db
+from src.core.database import BaseModel
 
-class PersonnelType(db.Model):
+class PersonnelType(BaseModel):
     """Catálogo predefinido de tipos de personal (Residente, Personal Fijo)."""
     __tablename__ = "personnel_types"
 
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(50), unique=True, nullable=False)
-    created_at = db.Column(db.DateTime, default=func.now(), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
