@@ -29,25 +29,29 @@ def _build_error_response(code, message, description):
     return render_template('error.html', error=error_info), code
 
 def not_found(error):
-    description = getattr(error, 'description', 'La pagina solicitada no existe.')
     return _build_error_response(
         code=404,
         message='Pagina no encontrada',
-        description=description
+        description="La pagina solicitada no existe."
     )
 
 def unauthorized(error):
-    description = getattr(error, 'description', 'No tenes permiso para acceder a esta pagina.')
     return _build_error_response(
         code=401,
         message='No autorizado',
-        description=description
+        description="No tenes permiso para acceder a esta pagina."
     )
 
 def internal_server_error(error):
-    description = getattr(error, 'description', 'Ocurrio un error inesperado en el servidor.')
     return _build_error_response(
         code=500,
         message='Error interno del servidor',
-        description=description
+        description="Ocurrio un error inesperado en el servidor."
+    )
+
+def forbidden(error):
+    return _build_error_response(
+        code=403,
+        message='Prohibido',
+        description="No tenes permiso para acceder a esta pagina."
     )
