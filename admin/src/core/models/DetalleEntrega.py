@@ -1,33 +1,60 @@
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.core.database import db, BaseModel
+from src.core.database import BaseModel
 
 
-class DeliveryDetail(BaseModel):
+class DetalleEntrega(BaseModel):
     """Detalle de comidas autorizadas entregadas."""
 
     __tablename__ = "detalles_entrega"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    delivery_id: Mapped[int] = mapped_column(
-        ForeignKey("entrega.id", ondelete="CASCADE"), nullable=False
+    entrega_id: Mapped[int] = mapped_column(
+        ForeignKey("entregas.id", ondelete="CASCADE"), nullable=False
     )
 
     # Garantiza que una solicitud de comida sólo pueda entregarse una única vez
-    meal_request_detail_id: Mapped[int] = mapped_column(
-        ForeignKey("meal_request_details.id", ondelete="RESTRICT"),
+    detalle_pedido_id: Mapped[int] = mapped_column(
+        ForeignKey("detalles_pedido.id", ondelete="RESTRICT"),
         nullable=False,
         unique=True,
     )
 
     # Relaciones
-    delivery: Mapped["Delivery"] = relationship(back_populates="details")
-    meal_request_detail: Mapped["MealRequestDetail"] = relationship()
+    entrega: Mapped["Entrega"] = relationship(back_populates="detalles")
+    detalle_pedido: Mapped["DetallePedido"] = relationship(
+        back_populates="detalles_entrega"
+    )
+
+    # Compatibilidad hacia atrás
+    @property
+    def delivery_id(self) -> int:
+        return self.entrega_id
+
+    @delivery_id.setter
+    def delivery_id(self, value: int) -> None:
+        self.entrega_id = value
+
+    @property
+    def meal_request_detail_id(self) -> int:
+        return self.detalle_pedido_id
+
+    @meal_request_detail_id.setter
+    def meal_request_detail_id(self, value: int) -> None:
+        self.detalle_pedido_id = value
+
+    @property
+    def delivery(self):
+        return self.entrega
+
+    @property
+    def meal_request_detail(self):
+        return self.detalle_pedido
 
     def __repr__(self) -> str:
         return (
-            f"<DeliveryDetail id={self.id} delivery_id={self.delivery_id} "
-            f"meal_request_detail_id={self.meal_request_detail_id}>"
+            f"<DetalleEntrega id={self.id} entrega_id={self.entrega_id} "
+            f"detalle_pedido_id={self.detalle_pedido_id}>"
         )

@@ -1,65 +1,118 @@
 import enum
-from sqlalchemy import Enum
 from datetime import date, datetime
-
-from sqlalchemy import Date, DateTime,Enum, ForeignKey, func
+from typing import Optional, List
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.core.database import db, BaseModel
+from src.core.database import BaseModel
 
-class tipoComidaEnum(enum.Enum):
+
+class TipoComidaEnum(enum.Enum):
     desayuno = "desayuno"
     almuerzo = "almuerzo"
     merienda = "merienda"
     cena = "cena"
 
-class estadoAutorizacionEnum(enum.Enum):
+
+class EstadoAutorizacionEnum(enum.Enum):
     pendiente = "pendiente"
     autorizada = "autorizada"
     no_autorizada = "no_autorizada"
 
-class condicionEnum(enum.Enum):
+
+class CondicionEnum(enum.Enum):
     regular = "regular"
     excepcion = "excepcion"
+
+
+# Aliases para compatibilidad hacia atrás
+tipoComidaEnum = TipoComidaEnum
+estadoAutorizacionEnum = EstadoAutorizacionEnum
+condicionEnum = CondicionEnum
 
 
 class DetallePedido(BaseModel):
     """Línea nominada de un pedido: una persona + una fecha + un tipo de comida."""
 
-    __tablename__ = "detalle_pedido"
+    __tablename__ = "detalles_pedido"
 
-    id_detalle_pedido: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id_pedido", ondelete="CASCADE"), nullable=False)
-    persona_id: Mapped[int] = mapped_column(ForeignKey("personal.id_personal", ondelete="RESTRICT"), nullable=False)
-    #conserva el sector real del pedido aunque la persona cambie de sector más adelante.
-    sector_id: Mapped[int] = mapped_column(ForeignKey("sectors.id", ondelete="RESTRICT"), nullable=False)
+    pedido_id: Mapped[int] = mapped_column(
+        ForeignKey("pedidos.id", ondelete="CASCADE"), nullable=False
+    )
+    personal_id: Mapped[int] = mapped_column(
+        ForeignKey("personal.id", ondelete="RESTRICT"), nullable=False
+    )
+    sector_id: Mapped[int] = mapped_column(
+        ForeignKey("sectores.id", ondelete="RESTRICT"), nullable=False
+    )
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
-    tipo_comida: Mapped[tipoComidaEnum] = mapped_column(
-        Enum(tipoComidaEnum), nullable=False)# 'desayuno' | 'almuerzo' | 'merienda' | 'cena' 
+    tipo_comida: Mapped[TipoComidaEnum] = mapped_column(
+        Enum(TipoComidaEnum, name="tipo_comida_enum"), nullable=False
+    )
     tipo_menu_id: Mapped[int] = mapped_column(
-        ForeignKey("menu_types.id", ondelete="RESTRICT"), nullable=False
+        ForeignKey("tipos_menu.id", ondelete="RESTRICT"), nullable=False
     )
-    condicion: Mapped[condicionEnum] = mapped_column(# 'regular' | 'excepcion'
-        Enum(condicionEnum), nullable=False
+    condicion: Mapped[CondicionEnum] = mapped_column(
+        Enum(CondicionEnum, name="condicion_comida_enum"), nullable=False
     )
-    estado_autorizacion: Mapped[estadoAutorizacionEnum] = mapped_column( # 'pendiente' | 'autorizada' | 'no_autorizada'
-        Enum(estadoAutorizacionEnum), nullable=False, default=estadoAutorizacionEnum.pendiente
+    estado_autorizacion: Mapped[EstadoAutorizacionEnum] = mapped_column(
+        Enum(EstadoAutorizacionEnum, name="estado_autorizacion_enum"),
+        nullable=False,
+        default=EstadoAutorizacionEnum.pendiente,
     )
-    usuario_autorizo_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario", ondelete="RESTRICT"), nullable=True)
-    fecha_autorizacion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    #relaciones
+    usuario_autorizador_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=True
+    )
+    fecha_autorizacion: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Relaciones
     pedido: Mapped["Pedido"] = relationship(back_populates="detalles")
-    persona: Mapped["Personal"] = relationship()
+    personal: Mapped["Personal"] = relationship()
     sector: Mapped["Sector"] = relationship(back_populates="detalles_pedido")
-    tipo_menu: Mapped["MenuType"] = relationship()
-    usuario_autorizo: Mapped["Usuario | None"] = relationship(
-        foreign_keys=[usuario_autorizo_id],
+    tipo_menu: Mapped["TipoMenu"] = relationship()
+    usuario_autorizador: Mapped[Optional["Usuario"]] = relationship(
+        foreign_keys=[usuario_autorizador_id]
     )
+    detalles_entrega: Mapped[List["DetalleEntrega"]] = relationship(
+        back_populates="detalle_pedido"
+    )
+
+    # Compatibilidad con nombres de atributos previos
+    @property
+    def id_detalle_pedido(self) -> int:
+        return self.id
+
+    @property
+    def persona_id(self) -> int:
+        return self.personal_id
+
+    @persona_id.setter
+    def persona_id(self, value: int) -> None:
+        self.personal_id = value
+
+    @property
+    def persona(self):
+        return self.personal
+
+    @property
+    def usuario_autorizo_id(self) -> Optional[int]:
+        return self.usuario_autorizador_id
+
+    @usuario_autorizo_id.setter
+    def usuario_autorizo_id(self, value: Optional[int]) -> None:
+        self.usuario_autorizador_id = value
+
+    @property
+    def usuario_autorizo(self):
+        return self.usuario_autorizador
 
     def __repr__(self) -> str:
         return (
-            f"<DetallePedido id={self.id_detalle_pedido} "
-            f"persona_id={self.persona_id} fecha={self.fecha} "
+            f"<DetallePedido id={self.id} "
+            f"personal_id={self.personal_id} fecha={self.fecha} "
             f"tipo_comida={self.tipo_comida!r} condicion={self.condicion!r}>"
         )
