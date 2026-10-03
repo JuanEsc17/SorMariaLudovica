@@ -1,11 +1,11 @@
+import enum
+from sqlalchemy import Enum
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, func
+from sqlalchemy import Date, DateTime,Enum, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import db, BaseModel
-import enum
-from sqlalchemy import Enum
 
 class tipoComidaEnum(enum.Enum):
     desayuno = "desayuno"
@@ -37,7 +37,9 @@ class DetallePedido(BaseModel):
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
     tipo_comida: Mapped[tipoComidaEnum] = mapped_column(
         Enum(tipoComidaEnum), nullable=False)# 'desayuno' | 'almuerzo' | 'merienda' | 'cena' 
-    tipo_menu_id: Mapped[int] = mapped_column(ForeignKey("MenuType.id", ondelete="RESTRICT"), nullable=False)
+    tipo_menu_id: Mapped[int] = mapped_column(
+        ForeignKey("menu_types.id", ondelete="RESTRICT"), nullable=False
+    )
     condicion: Mapped[condicionEnum] = mapped_column(# 'regular' | 'excepcion'
         Enum(condicionEnum), nullable=False
     )
@@ -49,9 +51,8 @@ class DetallePedido(BaseModel):
     #relaciones
     pedido: Mapped["Pedido"] = relationship(back_populates="detalles")
     persona: Mapped["Personal"] = relationship()
-    sector: Mapped["Sector"] = relationship()
-    tipo_menu: Mapped["TipoMenu"] = relationship()
-
+    sector: Mapped["Sector"] = relationship(back_populates="detalles_pedido")
+    tipo_menu: Mapped["MenuType"] = relationship()
     usuario_autorizo: Mapped["Usuario | None"] = relationship(
         foreign_keys=[usuario_autorizo_id],
     )

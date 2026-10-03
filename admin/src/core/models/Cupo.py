@@ -1,17 +1,10 @@
 from datetime import datetime
-import enum
-
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import Enum
+from sqlalchemy import DateTime, Enum, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import db, BaseModel
-
-class tipoComidaEnum(enum.Enum):
-    desayuno = "desayuno"
-    almuerzo = "almuerzo"
-    merienda = "merienda"
-    cena = "cena"
-
+from src.core.models.DetallePedido import tipoComidaEnum
 
 class Cupo(BaseModel):
     """Cantidad máxima de comensales regulares por sector y tipo de comida."""
@@ -21,7 +14,9 @@ class Cupo(BaseModel):
     id_cupo: Mapped[int] = mapped_column(primary_key=True)
 
     sector_id: Mapped[int] = mapped_column(ForeignKey("sectors.id", ondelete="RESTRICT"), nullable=False)
-    tipo_comida: Mapped[tipoComidaEnum] = mapped_column(nullable=False)  # 'desayuno' | 'almuerzo' | 'merienda' | 'cena'
+    tipo_comida: Mapped[tipoComidaEnum] = mapped_column(
+        Enum(tipoComidaEnum), nullable=False
+    ) # 'desayuno' | 'almuerzo' | 'merienda' | 'cena'
     cantidad: Mapped[int] = mapped_column(nullable=False)
     fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
     fecha_modificacion: Mapped[datetime] = mapped_column( DateTime(timezone=True), default=func.now(), onupdate=func.now())

@@ -1,11 +1,11 @@
+import enum
+from sqlalchemy import Enum
 from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import db, BaseModel
-import enum
-from sqlalchemy import Enum
 
 class PeriodicidadEnum(enum.Enum):
     diaria = "diaria"
