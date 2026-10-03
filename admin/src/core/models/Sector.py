@@ -1,17 +1,55 @@
 from datetime import datetime
+from typing import Optional, List
 from sqlalchemy import func, String, Text, Boolean, DateTime
-from src.core.database import db, BaseModel
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from src.core.database import BaseModel
 
-# Esto va a tener relacion 1 a N con jefes de servicio, personal, pedidos y cupos.
 
 class Sector(BaseModel):
     """Representa un sector o servicio del hospital."""
-    __tablename__ = "sectors"
+
+    __tablename__ = "sectores"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), onupdate=func.now())
+    nombre: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    descripcion: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
+    fecha_modificacion: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )
+
+    # Relaciones
+    usuarios: Mapped[List["Usuario"]] = relationship(back_populates="sector")
+    personal: Mapped[List["Personal"]] = relationship(back_populates="sector")
+    pedidos: Mapped[List["Pedido"]] = relationship(back_populates="sector")
+    detalles_pedido: Mapped[List["DetallePedido"]] = relationship(back_populates="sector")
+    cupos: Mapped[List["Cupo"]] = relationship(back_populates="sector")
+
+    # Compatibilidad
+    @property
+    def name(self) -> str:
+        return self.nombre
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.nombre = value
+
+    @property
+    def description(self) -> Optional[str]:
+        return self.descripcion
+
+    @description.setter
+    def description(self, value: Optional[str]) -> None:
+        self.descripcion = value
+
+    @property
+    def is_active(self) -> bool:
+        return self.activo
+
+    @is_active.setter
+    def is_active(self, value: bool) -> None:
+        self.activo = value
+
+    def __repr__(self) -> str:
+        return f"<Sector id={self.id} nombre={self.nombre!r} activo={self.activo}>"
