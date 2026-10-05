@@ -2,7 +2,7 @@ from flask import Flask
 from flask import render_template, jsonify, request
 from src.web.handlers import errors
 from .config import config
-from src.web.controllers import sectors, menu, personnel
+from src.web.api import sectors, menu, personnel
 from src.core.database import db, create_tables
 
 def create_app(env="development", static_folder="../../static"):

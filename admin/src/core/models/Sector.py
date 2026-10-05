@@ -26,6 +26,16 @@ class Sector(BaseModel):
     detalles_pedido: Mapped[List["DetallePedido"]] = relationship(back_populates="sector")
     cupos: Mapped[List["Cupo"]] = relationship(back_populates="sector")
 
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "nombre": self.nombre,
+            "descripcion": self.descripcion,
+            "activo": self.activo,
+            "fecha_creacion": self.fecha_creacion,
+            "fecha_modificacion": self.fecha_modificacion,
+        }
+
     # Compatibilidad
     @property
     def name(self) -> str:
