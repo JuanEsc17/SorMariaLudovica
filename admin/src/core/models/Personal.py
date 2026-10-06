@@ -97,3 +97,20 @@ class Personal(BaseModel):
 
     def __repr__(self) -> str:
         return f"<Personal id={self.id} dni={self.dni!r} nombre={self.nombre!r} apellido={self.apellido!r}>"
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "dni": self.dni,
+            "nombre": self.nombre,
+            "apellido": self.apellido,
+            "tipo_personal_id": self.tipo_personal_id,
+            "tipo_personal": self.tipo_personal.nombre if self.tipo_personal else None,
+            "sector_id": self.sector_id,
+            "sector": self.sector.nombre if self.sector else None,
+            "tipo_menu_id": self.tipo_menu_id,
+            "tipo_menu": self.tipo_menu_defecto.nombre if self.tipo_menu_defecto else None,
+            "activo": self.activo,
+            "fecha_creacion": self.fecha_creacion.isoformat() if self.fecha_creacion else None,
+            "fecha_modificacion": self.fecha_modificacion.isoformat() if self.fecha_modificacion else None,
+        }
