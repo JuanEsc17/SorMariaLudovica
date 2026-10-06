@@ -8,6 +8,13 @@ url_prefix = "/api/sectors"
 
 @bp.route('/')
 def api_sectors():
+    """
+    Devuelve todos los sectores
+    Query params:
+        - status: si es 'todos', devuelve todos los sectores, si no, solo los activos
+    Respuesta:
+        - Lista de sectores
+    """
     status_param = request.args.get('status')
 
     if status_param == 'todos':
@@ -21,6 +28,13 @@ def api_sectors():
 
 @bp.route('/<int:id>')
 def api_sectors_id(id):
+    """
+    Devuelve el sector con el id proporcionado
+    Path params:
+        - id: id del sector
+    Respuesta:
+        - Sector
+    """
     sector = db.session.query(Sector).get(id)
     if not sector:
         return errors.not_found(None)
