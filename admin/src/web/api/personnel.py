@@ -8,5 +8,10 @@ url_prefix = "/api/personnel-types"
 
 @bp.route('/')
 def api_personnel_types():
+    """
+    Devuelve todos los tipos de personal
+    Respuesta:
+        - Lista de tipos de personal
+    """
     personnel = db.session.query(TipoPersonal).all()
     return jsonify([p.to_dict() for p in personnel])
