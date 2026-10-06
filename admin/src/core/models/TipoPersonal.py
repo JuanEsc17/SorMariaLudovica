@@ -18,6 +18,13 @@ class TipoPersonal(BaseModel):
     # Relaciones
     personal: Mapped[List["Personal"]] = relationship(back_populates="tipo_personal")
 
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "nombre": self.nombre,
+            "fecha_creacion": self.fecha_creacion
+        }
+
     @property
     def name(self) -> str:
         return self.nombre
