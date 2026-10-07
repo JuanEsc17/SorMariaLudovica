@@ -14,6 +14,10 @@ def get_personnel_by_id(personnel_id:int) -> Optional[Personal]:
         return person
     return None
 
+def list_personnel_by_sector(sector_id: int):
+    """Obtiene el personal activo de un sector específico."""
+    return db.session.query(Personal).filter_by(sector_id=sector_id, activo=True).all()
+
 def list_personnel_types():
     """Devuelve el catálogo de tipos de personal (Fijo, Residente)."""
     return db.session.query(TipoPersonal).all()
@@ -81,6 +85,21 @@ def create_personnel(data: dict):
     db.session.add(new_person)
     db.session.commit()
     return new_person, [] # Para consistencia en la firma del retorno (siempre una tupla con dos elementos).
+
+def update_personnel(personnel_id: int, data: dict):
+    """Modifica un registro de personal, tras validar sus reglas de negocio."""
+    persona = get_personnel_by_id(personnel_id)
+    if not persona:
+        return None, ["Integrante del personal no encontrado."]
+
+    errors = validate_personnel_data(data, is_update=True, current_id=personnel_id)
+    if errors:
+        return None, errors
+
+    # Proximamente logica de actualizacion de campos y manejo de tipos.
+
+    return persona, []
+
 
 def delete_personnel(personnel_id: int) -> bool:
     """Aplica baja lógica (activo = False) a un integrante."""
