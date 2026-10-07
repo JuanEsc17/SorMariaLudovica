@@ -1,37 +1,299 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 
 <head>
-    <meta charset="UTF-8" />
-    <title>{% block title %}Mi Aplicación{% endblock %}</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    {% block head %}
-    <!-- Aquí puedes agregar CSS adicional -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
-    {% endblock %}
-</head>
+  <meta charset="utf-8">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  >
+  <title>
+    {% block titulo %}Administración{% endblock %}· Servicio de Alimentación
+  </title>
 
+  <link
+    rel="preconnect"
+    href="https://fonts.googleapis.com"
+  >
+  <link
+    rel="preconnect"
+    href="https://fonts.gstatic.com"
+    crossorigin
+  >
+  <link
+    href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  >
+  <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/layout.css') }}"
+  >
+
+
+  {% block head_extra %}{% endblock %}
+
+</head>
 <body>
-    <header>
-        {% block header %}
-        <h1>Mi Aplicación</h1>
+<div class="app" id="app">
+  <header class="topbar">
+    <button
+      class="topbar__toggle"
+      type="button"
+      id="nav-toggle"
+      aria-controls="sidebar"
+      aria-expanded="false"
+      aria-label="Abrir menú"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+    <a
+      class="brand"
+      href="{{ url_for('usuarios.index') }}"
+    >
+
+      <span
+        class="brand__mark"
+        aria-hidden="true"
+      >
+        H
+      </span>
+
+
+      <span class="brand__text">
+
+        <span class="brand__title">
+          Hospital Sor María Ludovica
+        </span>
+
+        <span class="brand__subtitle">
+          Servicio de Alimentación
+        </span>
+
+      </span>
+
+    </a>
+  <!-- Reeemplazar con el login -->
+    {% set u = session.get('usuario') %}
+    <details class="account">
+      <summary>
+        <span
+          class="account__avatar"
+          aria-hidden="true"
+        >
+          {{ u.nombre[0] if u else '?' }}{{ u.apellido[0] if u else '' }}
+        </span>
+        <span class="account__name">
+          {{ u.nombre ~ ' ' ~ u.apellido if u else 'Invitado' }}
+        </span>
+      </summary>
+      <ul class="account__menu">
+        <li>
+          <a href="{{ url_for('auth.perfil') }}">
+            Ver perfil
+          </a>
+        </li>
+        <li>
+          <form
+            method="post"action="{{ url_for('auth.logout') }}"
+          >
+            <button type="submit">
+              Cerrar sesión
+            </button>
+          </form>
+        </li>
+      </ul>
+    </details>
+  </header>
+
+  <nav
+    class="sidebar"
+    id="sidebar"
+    aria-label="Módulos de administración"
+  >
+
+    {% set items_menu = [
+
+      ('usuarios',
+       'usuarios.index',
+       'Usuarios'),
+
+      ('sectores',
+       'sectores.index',
+       'Sectores'),
+
+      ('personal',
+       'personal.index',
+       'Personal'),
+
+      ('tipos_menu',
+       'tipos_menu.index',
+       'Tipos de menú'),
+
+      ('ajustes',
+       'ajustes.index',
+       'Ajustes del sistema')
+
+    ] %}
+
+
+    <ul>
+
+
+      {% for blueprint, endpoint, texto in items_menu %}
+
+
+      <li>
+
+
+        <a
+          href="{{ url_for(endpoint) }}"
+
+          class="{{
+            'is-active'
+            if request.blueprint == blueprint
+            else ''
+          }}"
+
+          {% if request.blueprint == blueprint %}
+            aria-current="page"
+          {% endif %}
+        >
+
+
+          {{ texto }}
+
+
+        </a>
+
+
+      </li>
+
+
+      {% endfor %}
+
+
+    </ul>
+
+
+  </nav>
+
+
+
+  <!-- Fondo para menú móvil -->
+
+  <div
+    class="scrim"
+    id="scrim"
+    hidden
+  ></div>
+
+
+
+  <!-- =====================================================
+       CONTENIDO PRINCIPAL
+       ===================================================== -->
+
+  <main class="content">
+
+
+    <!-- ===================================================
+         MENSAJES FLASH
+         =================================================== -->
+
+    {% set clases_msg = {
+
+      'exito': 'success',
+
+      'info': 'info',
+
+      'advertencia': 'warning',
+
+      'error': 'error'
+
+    } %}
+
+
+    {% with mensajes =
+      get_flashed_messages(
+        with_categories=true
+      )
+    %}
+
+
+      {% if mensajes %}
+
+
+      <div
+        class="flashes"
+        role="region"
+        aria-label="Mensajes del sistema"
+      >
+
+
+        {% for categoria, mensaje in mensajes %}
+
+
+        <div
+          class="flash flash--{{
+            clases_msg.get(
+              categoria,
+              'info'
+            )
+          }}"
+
+          role="{{
+            'alert'
+            if categoria == 'error'
+            else 'status'
+          }}"
+        >
+          <span>
+            {{ mensaje }}
+          </span>
+          <button
+            type="button"
+            class="flash__close"
+            aria-label="Cerrar mensaje"
+          >
+            &times;
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+
+    {% endif %}
+    {% endwith %}
+    <div class="page-head">
+      <h1>
+        {% block titulo_pagina %}
         {% endblock %}
-    </header>
-    <nav>
-        {% block nav %}
-        <!-- Menú de navegación -->
+      </h1>
+      <div class="page-head__actions">
+        {% block acciones %}
         {% endblock %}
-    </nav>
-    <main>
-        {% block content %}
-        <!-- Contenido principal -->
-        {% endblock %}
-    </main>
-    <footer>
-        {% block footer %}
-        &copy; {{ current_year }} Mi Aplicación
-        {% endblock %}
-    </footer>
+      </div>
+    </div>
+    {% block contenido %}
+
+    {% endblock %}
+
+  </main>
+
+
+</div>
+
+<script
+  src="{{ url_for('static', filename='js/layout.js') }}"
+></script>
+
+
+{% block scripts_extra %}
+
+{% endblock %}
+
+
 </body>
 
 </html>
