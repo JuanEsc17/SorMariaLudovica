@@ -1,10 +1,13 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, session
 from src.web.handlers import errors
 from src.core.database import db
 from src.core.models.Sector import Sector
+from src.core.models.Usuario import Usuario
 
 bp = Blueprint('sectors', __name__)
 url_prefix = "/api/sectors"
+
+ROLES_PERMITIDOS = ["Servicio de Alimentacion", "Sector Comedor"]
 
 @bp.route('/')
 def api_sectors():
@@ -15,6 +18,17 @@ def api_sectors():
     Respuesta:
         - Lista de sectores
     """
+    user_id = session.get("user_id")
+
+    if not user_id:
+        return errors.unauthorized(None)
+    
+    user = db.session.get(Usuario, user_id)
+    if not user:
+        return errors.unauthorized(None)
+    if user.rol.nombre not in ROLES_PERMITIDOS:
+        return errors.forbidden(None)
+
     status_param = request.args.get('status')
 
     if status_param == 'todos':
@@ -35,6 +49,18 @@ def api_sectors_id(id):
     Respuesta:
         - Sector
     """
+    
+    user_id = session.get("user_id")
+
+    if not user_id:
+        return errors.unauthorized(None)
+    
+    user = db.session.get(Usuario, user_id)
+    if not user:
+        return errors.unauthorized(None)
+    if user.rol.nombre not in ROLES_PERMITIDOS:
+        return errors.forbidden(None)
+
     sector = db.session.query(Sector).get(id)
     if not sector:
         return errors.not_found(None)
