@@ -1,11 +1,13 @@
+from typing import List, Optional
 from src.core.database import db
 from src.core.models import Personal, TipoPersonal
+from src.core.models.Personal import Personal
 
-def list_all_personnel():
+def list_all_personnel() -> List[Personal]:
     """Devuelve la lista de todo el personal activo."""
     return db.session.query(Personal).filter_by(activo=True).all()
 
-def get_personnel_by_id(personnel_id:int):
+def get_personnel_by_id(personnel_id:int) -> Optional[Personal]:
     """Öbtiene un integrante del personal por ID si está activo."""
     person = db.session.get(Personal, personnel_id)
     if person and person.activo:
