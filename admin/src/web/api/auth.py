@@ -2,7 +2,7 @@
 from flask import Blueprint, request, jsonify, session
 from src.core.services.auth_service import AuthService
 
-bp = Blueprint('auth', __name__)
+bp = Blueprint('api_auth', __name__)
 
 @bp.route('/login', methods=['POST'])
 def api_login():
