@@ -1,5 +1,8 @@
 import os
 from dotenv import load_dotenv
+from cachelib import FileSystemCache
+from datetime import timedelta
+
 load_dotenv()
 
 class Config:
@@ -7,8 +10,23 @@ class Config:
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     TESTING = False
-    SESSION_TYPE = 'filesystem'
 
+    #Flask-Session la sesion se guarda en el servidor y la cookie del navegador solo lleva el id de la sesion
+
+    #Backend donde se guardan las sesiones
+    SESSION_TYPE ='cachelib'
+    #Cada sesion es un archivo en flask_session/
+    SESSION_CACHELIB = FileSystemCache(
+        cache_dir='flask_session', threshold=500 
+    )
+    #La cookie tiene fecha de expiracion
+    SESSION_PERMANENT = True
+    #Duracion de la sesion: pasado ese tiempo tiene que volver a logearse
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=1)
+    #JavaScript no puede leer la cookie (proteccion ante XSS)
+    SESSION_COOKIE_HTTPONLY = True
+    #No se envia la cookie desde formularios de otros sitios (anti CSRF)
+    SESSION_COOKIE_SAMESITE = 'Lax'
 
 class DevelopmentConfig(Config):
     TESTING = False

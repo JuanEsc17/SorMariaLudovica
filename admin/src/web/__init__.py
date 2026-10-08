@@ -6,6 +6,9 @@ from src.web.api import sectors, menu, personnel, configuration
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
 from src.core.database import db, create_tables
 from src.web.api.auth import bp as auth_bp
+from flask_session import Session
+
+session_ext = Session()
 
 def create_app(env="development", static_folder="../../static"):
     app = Flask(
@@ -17,6 +20,8 @@ def create_app(env="development", static_folder="../../static"):
     db.init_app(app)
     with app.app_context():
         create_tables()
+
+    session_ext.init_app(app)
 
     @app.route('/')
     def home():
