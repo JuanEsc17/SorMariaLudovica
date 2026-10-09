@@ -3,6 +3,8 @@ from src.web.handlers import errors
 from src.core.database import db
 from src.core.models.ConfiguracionSistema import ConfiguracionSistema
 from src.core.models.Usuario import Usuario
+from src.core import obtener_configuracion_sistema
+from src.web.api.auth import obtener_usuario_desde_peticion
 
 bp = Blueprint('configuration', __name__)
 url_prefix = "/api/configuration"
@@ -14,13 +16,12 @@ def api_config():
     Respuesta: 
         - Configuracion
     """
-    user_id = session.get('user_id')
-    if not user_id:
+    user = obtener_usuario_desde_peticion()
+    if not user:
         return errors.unauthorized()
 
-    user = db.session.get(Usuario, user_id)
     if not user or not user.rol or user.rol.nombre != 'Administrador':
         return errors.forbidden()
     
-    config = db.session.query(ConfiguracionSistema).first()
+    config = obtener_configuracion_sistema()
     return jsonify(config.to_dict())
