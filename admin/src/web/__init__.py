@@ -1,26 +1,44 @@
 from flask import Flask
-from flask import render_template, jsonify, request
+from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
 from .config import config
-from src.web.api import sectors, menu, personnel
+from src.web.api import sectors, menu, personnel, configuration
+from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
 from src.core.database import db, create_tables
+from src.web.api.auth import bp as auth_bp
+from flask_session import Session
+
+session_ext = Session()
 
 def create_app(env="development", static_folder="../../static"):
     app = Flask(
         __name__, static_folder=static_folder)
+
+    app.json.sort_keys = False  # para que no ordene las llaves del json alfabeticamente y las deje en el orden que las ponemos
 
     app.config.from_object(config[env])
     db.init_app(app)
     with app.app_context():
         create_tables()
 
+    session_ext.init_app(app)
+
     @app.route('/')
     def home():
         return render_template('home.html')
+    #borrar al implemntar el login real
+    @app.before_request
+    def usuario_demo():
+        session.setdefault("usuario", {"nombre": "Admin", "apellido": "Demo"})
 
+    for modulo in (auth, usuarios, sectores, personal, tipos_menu, ajustes):
+        app.register_blueprint(modulo.bp)
+    
     app.register_blueprint(sectors.bp, url_prefix="/api/sectors")
     app.register_blueprint(menu.bp, url_prefix="/api/menu-types")
     app.register_blueprint(personnel.bp, url_prefix="/api/personnel-types")
+    app.register_blueprint(auth_bp, url_prefix="/api/auth")
+    app.register_blueprint(configuration.bp, url_prefix="/api/configuration")
 
     app.register_error_handler(404, errors.not_found)
     app.register_error_handler(401, errors.unauthorized)

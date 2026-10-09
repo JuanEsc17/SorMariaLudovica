@@ -28,30 +28,14 @@ def _build_error_response(code, message, description):
     )
     return render_template('error.html', error=error_info), code
 
-def not_found(error):
-    return _build_error_response(
-        code=404,
-        message='Pagina no encontrada',
-        description="La pagina solicitada no existe."
-    )
+def not_found(error=None):
+    return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
 
-def unauthorized(error):
-    return _build_error_response(
-        code=401,
-        message='No autorizado',
-        description="No tenes permiso para acceder a esta pagina."
-    )
+def unauthorized(error=None):
+    return _build_error_response(401, 'No autorizado', 'No tenes permiso para acceder a esta pagina.')
 
-def internal_server_error(error):
-    return _build_error_response(
-        code=500,
-        message='Error interno del servidor',
-        description="Ocurrio un error inesperado en el servidor."
-    )
+def internal_server_error(error=None):
+    return _build_error_response(500, 'Error interno del servidor', 'Ocurrio un error inesperado en el servidor.')
 
-def forbidden(error):
-    return _build_error_response(
-        code=403,
-        message='Prohibido',
-        description="No tenes permiso para acceder a esta pagina."
-    )
+def forbidden(error=None):
+    return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
