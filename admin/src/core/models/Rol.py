@@ -6,7 +6,14 @@ from src.core.database import BaseModel
 
 
 class Rol(BaseModel):
-    """Modelo para representar los roles del sistema."""
+    """
+        Modelo para representar los roles del sistema.
+    Tipos de rol:
+        1: Administrador
+        2: Servicio de Alimentacion
+        3: Sector Comedor
+        4: Jefe de Servicio
+    """
 
     __tablename__ = "roles"
 
