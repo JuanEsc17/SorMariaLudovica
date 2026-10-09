@@ -112,3 +112,8 @@ Thumbs.db
 .vscode/settings.json
 .agents/
 AGENTS.md
+
+# ==========================================
+# flask specific
+# ==========================================
+flask_session/
