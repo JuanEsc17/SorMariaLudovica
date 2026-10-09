@@ -3,6 +3,7 @@ from src.core.database import db
 from src.core.models.Sector import Sector
 from src.core.models.Usuario import Usuario
 from src.core.models.ConfiguracionSistema import ConfiguracionSistema
+from src.core.models.Rol import Rol
 
 def listar_sectores(pagina=1, nombre="", estado="todos", jefe_id=None, ordenar="nombre", direccion="asc"):
     """
@@ -56,3 +57,59 @@ def listar_sectores(pagina=1, nombre="", estado="todos", jefe_id=None, ordenar="
         "tiene_ant": pagina > 1,
         "tiene_sig": pagina < total_paginas,
     }
+
+def eliminar_o_desactivar_sector(sector_id):
+    sector = db.session.get(Sector, sector_id)
+    if not sector:
+        return False, "El sector no existe"
+    
+    #verifico si tiene registros o historial asociado
+    tiene_asociaciones = bool(sector.personal or sector.pedidos or sector.usuarios or sector.cupos)
+
+    if tiene_asociaciones:
+        #No se puede borrar fisicamente. Hay que desactivarlo
+        #Reglas: No se puede desactivar un sector con usuarios activos asignados
+        tiene_usuarios_activos = any(u.activo for u in sector.usuarios)
+
+        if tiene_usuarios_activos:
+            return False, "No se puede desactivar el sector porque tiene usuarios activos asignados."
+        
+        #Si ya esta inactivo, no se puede hacer nada
+        if not sector.activo:
+            return False, "El sector ya está inactivo y no se puede modificar."
+        
+        #Desactivo el sector
+        sector.activo = False
+        db.session.commit()
+        return True, "Sector desactivado exitosamente"
+    
+    #si no tiene ninguna asociacion, elimino fisicamente
+    nombre_sector = sector.nombre
+    db.session.delete(sector)
+    db.session.commit()
+    return True, f"Sector '{nombre_sector}' eliminado exitosamente"
+    
+def actualizar_sector(sector, nombre, descripcion, activo, nuevos_jefes_ids):
+    sector.nombre = nombre
+    sector.descripcion = descripcion
+    sector.activo = activo
+
+    #Reasignacion de Jefes de Servicio:
+    #1. A los jefes que ya estaban en este sector pero fueron desmarcados, les quito el sector:
+    for u in sector.usuarios:
+        if u.id not in nuevos_jefes_ids:
+            u.sector_id = None
+    
+    # 2. A los nuevos jefes seleccionados, les asignos este sector
+    if nuevos_jefes_ids:
+        jefes_a_asignar = db.session.query(Usuario).filter(
+            Usuario.id.in_(nuevos_jefes_ids),
+            Usuario.rol.has(Rol.nombre == "Jefe de Servicio")).all()
+        for j in jefes_a_asignar:
+            j.sector_id = sector.id
+    
+    db.session.commit()
+    return sector
+
+def obtener_sector_por_id(sector_id):
+    return db.session.get(Sector, sector_id)
