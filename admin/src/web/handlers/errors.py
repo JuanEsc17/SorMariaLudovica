@@ -7,19 +7,20 @@ class HTTPError:
     message: str
     description: str
 
-def _build_error_response(code, message, description):
+def _build_error_response(code, message, description, detalles=None):
     """
     Funcion auxiliar: si la ruta empieza con '/api/', retorna JSON.
     Si no, renderiza la vista de error HTML.
     """
     if request.path.startswith('/api/'):
-        return jsonify({
-            "error": {
-                "code": code,
-                "message": message,
-                "description": description
-            }
-        }), code
+        cuerpo = {
+            "code": code,
+            "message": message,
+            "description": description
+        }
+        if detalles:
+            cuerpo["detalles"] = detalles
+        return jsonify({"error": cuerpo}), code
     
     error_info = HTTPError(
         code=code,
@@ -27,6 +28,10 @@ def _build_error_response(code, message, description):
         description=description
     )
     return render_template('error.html', error=error_info), code
+
+def bad_request(description='Los datos enviados no son validos.', detalles=None):
+    """Respuesta 400 para datos de entrada invalidos, con el detalle de cada error."""
+    return _build_error_response(400, 'Solicitud invalida', description, detalles)
 
 def not_found(error=None):
     return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
