@@ -9,7 +9,6 @@ class HTTPError:
 
 def _build_error_response(code, message, description):
     """
-    La dejo para la etapa 2
     Funcion auxiliar: si la ruta empieza con '/api/', retorna JSON.
     Si no, renderiza la vista de error HTML.
     """
@@ -29,34 +28,14 @@ def _build_error_response(code, message, description):
     )
     return render_template('error.html', error=error_info), code
 
-def not_found(error):
-    error_info = HTTPError(
-        code=404,
-        message='Pagina no encontrada',
-        description="La pagina solicitada no existe."
-    )
-    return render_template('error.html', error=error_info), 404
+def not_found(error=None):
+    return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
 
-def unauthorized(error):
-    error_info = HTTPError(
-        code=401,
-        message='No autorizado',
-        description="No tenes permiso para acceder a esta pagina."
-    )
-    return render_template('error.html', error=error_info), 401
+def unauthorized(error=None):
+    return _build_error_response(401, 'No autorizado', 'No tenes permiso para acceder a esta pagina.')
 
-def internal_server_error(error):
-    error_info = HTTPError(
-        code=500,
-        message='Error interno del servidor',
-        description="Ocurrio un error inesperado en el servidor."
-    )
-    return render_template('error.html', error=error_info), 500
+def internal_server_error(error=None):
+    return _build_error_response(500, 'Error interno del servidor', 'Ocurrio un error inesperado en el servidor.')
 
-def forbidden(error):
-    error_info = HTTPError(
-        code=403,
-        message='Prohibido',
-        description="No tenes permiso para acceder a esta pagina."
-    )
-    return render_template('error.html', error=error_info), 403
+def forbidden(error=None):
+    return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
