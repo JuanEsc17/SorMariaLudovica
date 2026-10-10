@@ -1,0 +1,101 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Editar Sector - {{ sector.nombre }}{% endblock %}
+
+{% block titulo_pagina %}Editar sector: {{ sector.nombre }}{% endblock %}
+
+{% block acciones %}
+<a href="{{ url_for('sectores.index') }}" class="btn">
+    &larr; Volver al listado
+</a>
+{% endblock %}
+
+{% block contenido %}
+<section class="panel" style="max-width: 720px; margin: 0 auto;">
+    <form method="post" action="{{ url_for('sectores.actualizar', id=sector.id) }}">
+
+        <!-- 1. Campo: Nombre -->
+        <div style="margin-bottom: 1.25rem;">
+            <label for="nombre"
+                style="display: block; font-weight: 600; margin-bottom: .4rem; color: var(--green-800);">
+                Nombre del sector <span style="color: var(--err);">*</span>
+            </label>
+            <input type="text" id="nombre" name="nombre" value="{{ sector.nombre }}" required maxlength="100"
+                style="width: 100%;">
+        </div>
+
+        <!-- 2. Campo: Descripción -->
+        <div style="margin-bottom: 1.25rem;">
+            <label for="descripcion"
+                style="display: block; font-weight: 600; margin-bottom: .4rem; color: var(--green-800);">
+                Descripción
+            </label>
+            <textarea id="descripcion" name="descripcion" rows="3"
+                style="width: 100%; resize: vertical;">{{ sector.descripcion or '' }}</textarea>
+        </div>
+
+        <!-- 3. Campo: Estado Activo -->
+        <div style="margin-bottom: 1.5rem;">
+            <label style="display: inline-flex; align-items: center; gap: .6rem; cursor: pointer; font-weight: 600;">
+                <input type="checkbox" name="activo" value="1" {% if sector.activo %}checked{% endif %}
+                    style="width: 18px; height: 18px;">
+                <span>Sector activo</span>
+            </label>
+            <small style="display: block; color: var(--muted); margin-top: .25rem;">
+                Si desmarca esta opción, el sector quedará inactivo y no podrá recibir nuevas asignaciones ni pedidos.
+            </small>
+        </div>
+
+        <!-- 4. Asignación de Jefes de Servicio -->
+        <div style="margin-bottom: 1.75rem;">
+            <label style="display: block; font-weight: 600; margin-bottom: .4rem; color: var(--green-800);">
+                Jefes de Servicio asignados
+            </label>
+            <small style="display: block; color: var(--muted); margin-bottom: .75rem;">
+                Seleccione los usuarios que serán responsables de este sector. Un sector puede tener múltiples jefes.
+            </small>
+
+            {% if jefes %}
+            <div
+                style="display: grid; gap: .5rem; max-height: 220px; overflow-y: auto; padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff;">
+                {% for jefe in jefes %}
+                {% set esta_asignado = jefe.id in jefes_asignados_ids %}
+                <label
+                    style="display: flex; align-items: center; justify-content: space-between; padding: .35rem .5rem; border-radius: 4px; cursor: pointer;">
+                    <span style="display: inline-flex; align-items: center; gap: .6rem;">
+                        <input type="checkbox" name="jefes_ids" value="{{ jefe.id }}" {% if esta_asignado %}checked{%
+                            endif %}>
+                        <strong>{{ jefe.nombre }} {{ jefe.apellido }}</strong>
+                        <span style="color: var(--muted); font-size: .85rem;">({{ jefe.email }})</span>
+                    </span>
+
+                    {# Indicamos si pertenece a otro sector actualmente #}
+                    {% if jefe.sector and jefe.sector_id != sector.id %}
+                    <span class="badge badge--warning" style="font-size: .75rem;">
+                        En: {{ jefe.sector.nombre }}
+                    </span>
+                    {% endif %}
+                </label>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="color: var(--muted); font-size: .9rem;">
+                No hay usuarios con rol "Jefe de Servicio" registrados en el sistema.
+            </p>
+            {% endif %}
+        </div>
+
+        <!-- 5. Botones de acción -->
+        <div
+            style="display: flex; gap: .75rem; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--line);">
+            <a href="{{ url_for('sectores.index') }}" class="btn">
+                Cancelar
+            </a>
+            <button type="submit" class="btn btn--primary">
+                Guardar cambios
+            </button>
+        </div>
+
+    </form>
+</section>
+{% endblock %}
