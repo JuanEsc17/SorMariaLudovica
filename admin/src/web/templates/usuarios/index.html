@@ -1,15 +1,310 @@
 {% extends "layout.html" %}
 
-{% block titulo %}Usuarios{% endblock %}
+{% block titulo %}Gestión de usuarios{% endblock %}
+
 {% block titulo_pagina %}Gestión de usuarios{% endblock %}
 
 {% block acciones %}
+<a href="{{ url_for('usuarios.new') }}" class="btn btn--primary">
+    + Nuevo usuario
+</a>
 {% endblock %}
 
 {% block contenido %}
-<section class="panel">
-  <p>
-    Falta todo :c
-    Acá va el contenido propio del módulo (filtros, tabla, paginado).</p>
-</section>
+<div class="users-page">
+
+    <p class="users-description">
+        Administrá los usuarios del sistema, sus roles, sectores y estados de acceso.
+    </p>
+
+    <!-- Filtros de búsqueda -->
+    <section class="panel users-section">
+        <div class="users-section__header">
+            <h2>Buscar y filtrar usuarios</h2>
+            <p>Combiná los filtros para encontrar los usuarios que necesitás.</p>
+        </div>
+
+        <form method="GET"
+              action="{{ url_for('usuarios.index') }}"
+              class="filters users-filters">
+
+            <label>
+                Nombre o apellido
+                <input
+                    type="text"
+                    name="busqueda"
+                    value="{{ busqueda or '' }}"
+                    placeholder="Buscar por nombre..."
+                >
+            </label>
+
+            <label>
+                Correo electrónico
+                <input
+                    type="text"
+                    name="email"
+                    value="{{ email or '' }}"
+                    placeholder="usuario@ejemplo.com"
+                >
+            </label>
+
+            <label>
+                DNI
+                <input
+                    type="text"
+                    name="dni"
+                    value="{{ dni or '' }}"
+                    placeholder="Ingresar DNI"
+                >
+            </label>
+
+            <label>
+                Estado
+                <select name="activo">
+                    <option value=""
+                        {% if not activo_param %}selected{% endif %}>
+                        Todos
+                    </option>
+                    <option value="1"
+                        {% if activo_param|lower in ['1', 'true', 'si'] %}selected{% endif %}>
+                        Activos
+                    </option>
+                    <option value="0"
+                        {% if activo_param|lower in ['0', 'false', 'no'] %}selected{% endif %}>
+                        Inactivos
+                    </option>
+                </select>
+            </label>
+
+            <label>
+                Rol
+                <select name="rol_id">
+                    <option value="">Todos los roles</option>
+                    {% for rol in roles %}
+                        <option
+                            value="{{ rol.id }}"
+                            {% if rol_id == rol.id %}selected{% endif %}
+                        >
+                            {{ rol.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                Sector
+                <select name="sector_id">
+                    <option value="">Todos los sectores</option>
+                    {% for sector in sectores %}
+                        <option
+                            value="{{ sector.id }}"
+                            {% if sector_id == sector.id %}selected{% endif %}
+                        >
+                            {{ sector.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                Ordenar por
+                <select name="ordenar_por">
+                    <option value="fecha_creacion"
+                        {% if ordenar_por == 'fecha_creacion' %}selected{% endif %}>
+                        Fecha de creación
+                    </option>
+                    <option value="apellido_nombre"
+                        {% if ordenar_por == 'apellido_nombre' %}selected{% endif %}>
+                        Apellido y nombre
+                    </option>
+                    <option value="email"
+                        {% if ordenar_por == 'email' %}selected{% endif %}>
+                        Correo electrónico
+                    </option>
+                </select>
+            </label>
+
+            <label>
+                Sentido
+                <select name="sentido">
+                    <option value="asc"
+                        {% if sentido == 'asc' %}selected{% endif %}>
+                        Ascendente
+                    </option>
+                    <option value="desc"
+                        {% if sentido == 'desc' %}selected{% endif %}>
+                        Descendente
+                    </option>
+                </select>
+            </label>
+
+            <div class="users-filter-actions">
+                <button type="submit" class="btn btn--primary">
+                    Aplicar filtros
+                </button>
+
+                <a href="{{ url_for('usuarios.index') }}" class="btn">
+                    Limpiar
+                </a>
+            </div>
+        </form>
+    </section>
+
+    <!-- Listado -->
+    <section class="panel users-section">
+
+        <div class="users-section__header users-list-header">
+            <div>
+                <h2>Usuarios registrados</h2>
+                <p>Consultá la información y administrá el acceso al sistema.</p>
+            </div>
+
+            <span class="users-count">
+                {{ total_registros }} usuario(s)
+            </span>
+        </div>
+
+        {% if usuarios %}
+            <div class="table-wrap users-table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre y apellido</th>
+                            <th>Correo electrónico</th>
+                            <th>DNI</th>
+                            <th>Rol</th>
+                            <th>Sector</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for u in usuarios %}
+                            <tr>
+                                <td>
+                                    <strong>{{ u.nombre }} {{ u.apellido }}</strong>
+                                </td>
+
+                                <td>{{ u.email }}</td>
+
+                                <td>{{ u.dni }}</td>
+
+                                <td>
+                                    {{ u.rol.nombre if u.rol else 'Sin rol' }}
+                                </td>
+
+                                <td>
+                                    {{ u.sector.nombre if u.sector else 'Sin sector' }}
+                                </td>
+
+                                <td>
+                                    {% if u.activo %}
+                                        <span class="badge badge--ok">Activo</span>
+                                    {% else %}
+                                        <span class="badge badge--danger">Inactivo</span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <div class="users-row-actions">
+                                        <a
+                                            href="{{ url_for('usuarios.edit', id_usuario=u.id) }}"
+                                            class="btn btn--small"
+                                        >
+                                            Editar
+                                        </a>
+
+                                        <form
+                                            method="POST"
+                                            action="{{ url_for('usuarios.toggle_block', id_usuario=u.id) }}"
+                                            onsubmit="return confirm('¿Querés cambiar el estado de este usuario?');"
+                                        >
+                                            <button
+                                                type="submit"
+                                                class="btn btn--small {% if u.activo %}btn--danger{% else %}btn--primary{% endif %}"
+                                            >
+                                                {% if u.activo %}
+                                                    Desactivar
+                                                {% else %}
+                                                    Activar
+                                                {% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Paginación -->
+            {% if total_paginas > 1 %}
+                <nav class="users-pagination" aria-label="Paginación de usuarios">
+
+                    <span class="users-pagination__info">
+                        Página {{ pagina }} de {{ total_paginas }}
+                    </span>
+
+                    <div class="users-pagination__links">
+                        {% if pagina > 1 %}
+                            <a
+                                class="btn"
+                                href="{{ url_for(
+                                    'usuarios.index',
+                                    page=pagina - 1,
+                                    busqueda=busqueda,
+                                    email=email,
+                                    dni=dni,
+                                    activo=activo_param,
+                                    rol_id=rol_id,
+                                    sector_id=sector_id,
+                                    ordenar_por=ordenar_por,
+                                    sentido=sentido
+                                ) }}"
+                            >
+                                ← Anterior
+                            </a>
+                        {% endif %}
+
+                        {% if pagina < total_paginas %}
+                            <a
+                                class="btn btn--primary"
+                                href="{{ url_for(
+                                    'usuarios.index',
+                                    page=pagina + 1,
+                                    busqueda=busqueda,
+                                    email=email,
+                                    dni=dni,
+                                    activo=activo_param,
+                                    rol_id=rol_id,
+                                    sector_id=sector_id,
+                                    ordenar_por=ordenar_por,
+                                    sentido=sentido
+                                ) }}"
+                            >
+                                Siguiente →
+                            </a>
+                        {% endif %}
+                    </div>
+                </nav>
+            {% endif %}
+
+        {% else %}
+            <div class="users-empty">
+                <h3>No se encontraron usuarios</h3>
+                <p>
+                    No hay usuarios que coincidan con los filtros seleccionados.
+                    Probá modificar la búsqueda o limpiar los filtros.
+                </p>
+
+                <a href="{{ url_for('usuarios.index') }}" class="btn">
+                    Limpiar filtros
+                </a>
+            </div>
+        {% endif %}
+
+    </section>
+</div>
 {% endblock %}

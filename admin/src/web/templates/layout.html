@@ -2,298 +2,212 @@
 <html lang="es">
 
 <head>
-  <meta charset="utf-8">
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  >
-  <title>
-    {% block titulo %}Administración{% endblock %}· Servicio de Alimentación
-  </title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <link
-    rel="preconnect"
-    href="https://fonts.googleapis.com"
-  >
-  <link
-    rel="preconnect"
-    href="https://fonts.gstatic.com"
-    crossorigin
-  >
-  <link
-    href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  >
-  <link
-    rel="stylesheet"
-    href="{{ url_for('static', filename='css/layout.css') }}"
-  >
+    <title>
+        {% block titulo %}Administración{% endblock %} · Servicio de Alimentación
+    </title>
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-  {% block head_extra %}{% endblock %}
+    <link
+        href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    >
 
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/layout.css') }}"
+    >
+
+    {% block head_extra %}{% endblock %}
 </head>
+
 <body>
-<div class="app" id="app">
-  <header class="topbar">
-    <button
-      class="topbar__toggle"
-      type="button"
-      id="nav-toggle"
-      aria-controls="sidebar"
-      aria-expanded="false"
-      aria-label="Abrir menú"
-    >
-      <span></span>
-      <span></span>
-      <span></span>
-    </button>
-    <a
-      class="brand"
-      href="{{ url_for('usuarios.index') }}"
-    >
+    <div class="app" id="app">
 
-      <span
-        class="brand__mark"
-        aria-hidden="true"
-      >
-        H
-      </span>
+        <!-- Barra superior -->
+        <header class="topbar">
 
-
-      <span class="brand__text">
-
-        <span class="brand__title">
-          Hospital Sor María Ludovica
-        </span>
-
-        <span class="brand__subtitle">
-          Servicio de Alimentación
-        </span>
-
-      </span>
-
-    </a>
-  <!-- Reeemplazar con el login -->
-    {% set u = session.get('usuario') %}
-    <details class="account">
-      <summary>
-        <span
-          class="account__avatar"
-          aria-hidden="true"
-        >
-          {{ u.nombre[0] if u else '?' }}{{ u.apellido[0] if u else '' }}
-        </span>
-        <span class="account__name">
-          {{ u.nombre ~ ' ' ~ u.apellido if u else 'Invitado' }}
-        </span>
-      </summary>
-      <ul class="account__menu">
-        <li>
-          <a href="{{ url_for('auth.perfil') }}">
-            Ver perfil
-          </a>
-        </li>
-        <li>
-          <form
-            method="post"action="{{ url_for('auth.logout') }}"
-          >
-            <button type="submit">
-              Cerrar sesión
+            <button
+                class="topbar__toggle"
+                type="button"
+                id="nav-toggle"
+                aria-controls="sidebar"
+                aria-expanded="false"
+                aria-label="Abrir menú"
+            >
+                <span></span>
+                <span></span>
+                <span></span>
             </button>
-          </form>
-        </li>
-      </ul>
-    </details>
-  </header>
 
-  <nav
-    class="sidebar"
-    id="sidebar"
-    aria-label="Módulos de administración"
-  >
+            <!-- Nombre e identificación de la aplicación -->
+            <a class="brand" href="{{ url_for('usuarios.index') }}">
+                <span class="brand__mark" aria-hidden="true">H</span>
 
-    {% set items_menu = [
+                <span class="brand__text">
+                    <span class="brand__title">
+                        Hospital Sor María Ludovica
+                    </span>
 
-      ('usuarios',
-       'usuarios.index',
-       'Usuarios'),
+                    <span class="brand__subtitle">
+                        Servicio de Alimentación
+                    </span>
+                </span>
+            </a>
 
-      ('sectores',
-       'sectores.index',
-       'Sectores'),
+            <!-- Menú de cuenta del usuario autenticado -->
+            {% set nombre_usuario = session.get('user_name', 'Invitado') %}
 
-      ('personal',
-       'personal.index',
-       'Personal'),
+            <details class="account">
+                <summary>
+                    <span class="account__avatar" aria-hidden="true">
+                        {{ nombre_usuario[0] if nombre_usuario else '?' }}
+                    </span>
 
-      ('tipos_menu',
-       'tipos_menu.index',
-       'Tipos de menú'),
+                    <span class="account__name">
+                        {{ nombre_usuario }}
+                    </span>
+                </summary>
 
-      ('ajustes',
-       'ajustes.index',
-       'Ajustes del sistema')
+                <ul class="account__menu">
 
-    ] %}
+                    <!-- Pendiente de implementar -->
+                    <li>
+                        <a
+                            href="#"
+                            onclick="return false;"
+                            aria-disabled="true"
+                            title="Funcionalidad pendiente de implementar"
+                        >
+                            Ver perfil
+                        </a>
+                    </li>
 
+                    <!-- Cierre de sesión funcional -->
+                    <li>
+                        <form
+                            method="post"
+                            action="{{ url_for('admin_auth.logout') }}"
+                        >
+                            <button type="submit">
+                                Cerrar sesión
+                            </button>
+                        </form>
+                    </li>
 
-    <ul>
+                </ul>
+            </details>
 
+        </header>
 
-      {% for blueprint, endpoint, texto in items_menu %}
-
-
-      <li>
-
-
-        <a
-          href="{{ url_for(endpoint) }}"
-
-          class="{{
-            'is-active'
-            if request.blueprint == blueprint
-            else ''
-          }}"
-
-          {% if request.blueprint == blueprint %}
-            aria-current="page"
-          {% endif %}
+        <!-- Menú lateral -->
+        <nav
+            class="sidebar"
+            id="sidebar"
+            aria-label="Módulos de administración"
         >
+            {% set items_menu = [
+                ('usuarios', 'usuarios.index', 'Usuarios'),
+                ('sectores', 'sectores.index', 'Sectores'),
+                ('personal', 'personal.index', 'Personal'),
+                ('tipos_menu', 'tipos_menu.index', 'Tipos de menú'),
+                ('ajustes', 'ajustes.index', 'Ajustes del sistema')
+            ] %}
 
+            <ul>
+                {% for blueprint, endpoint, texto in items_menu %}
+                    <li>
+                        <a
+                            href="{{ url_for(endpoint) }}"
+                            class="{{
+                                'is-active'
+                                if request.blueprint == blueprint
+                                else ''
+                            }}"
+                            {% if request.blueprint == blueprint %}
+                                aria-current="page"
+                            {% endif %}
+                        >
+                            {{ texto }}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
 
-          {{ texto }}
+        <!-- Fondo para el menú móvil -->
+        <div class="scrim" id="scrim" hidden></div>
 
+        <!-- Contenido principal -->
+        <main class="content">
 
-        </a>
+            <!-- Mensajes flash -->
+            {% set clases_msg = {
+                'success': 'success',
+                'exito': 'success',
+                'info': 'info',
+                'warning': 'warning',
+                'advertencia': 'warning',
+                'danger': 'error',
+                'error': 'error'
+            } %}
 
+            {% with mensajes = get_flashed_messages(with_categories=true) %}
+                {% if mensajes %}
+                    <div
+                        class="flashes"
+                        role="region"
+                        aria-label="Mensajes del sistema"
+                    >
+                        {% for categoria, mensaje in mensajes %}
+                            <div
+                                class="flash flash--{{ clases_msg.get(categoria, 'info') }}"
+                                role="{{
+                                    'alert'
+                                    if categoria in ['danger', 'error']
+                                    else 'status'
+                                }}"
+                            >
+                                <span>{{ mensaje }}</span>
 
-      </li>
+                                <button
+                                    type="button"
+                                    class="flash__close"
+                                    aria-label="Cerrar mensaje"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
 
+            <!-- Título y acciones de la página -->
+            <div class="page-head">
+                <h1>
+                    {% block titulo_pagina %}{% endblock %}
+                </h1>
 
-      {% endfor %}
+                <div class="page-head__actions">
+                    {% block acciones %}{% endblock %}
+                </div>
+            </div>
 
+            <!-- Contenido de cada módulo -->
+            {% block contenido %}{% endblock %}
 
-    </ul>
+        </main>
 
-
-  </nav>
-
-
-
-  <!-- Fondo para menú móvil -->
-
-  <div
-    class="scrim"
-    id="scrim"
-    hidden
-  ></div>
-
-
-
-  <!-- =====================================================
-       CONTENIDO PRINCIPAL
-       ===================================================== -->
-
-  <main class="content">
-
-
-    <!-- ===================================================
-         MENSAJES FLASH
-         =================================================== -->
-
-    {% set clases_msg = {
-
-      'exito': 'success',
-
-      'info': 'info',
-
-      'advertencia': 'warning',
-
-      'error': 'error'
-
-    } %}
-
-
-    {% with mensajes =
-      get_flashed_messages(
-        with_categories=true
-      )
-    %}
-
-
-      {% if mensajes %}
-
-
-      <div
-        class="flashes"
-        role="region"
-        aria-label="Mensajes del sistema"
-      >
-
-
-        {% for categoria, mensaje in mensajes %}
-
-
-        <div
-          class="flash flash--{{
-            clases_msg.get(
-              categoria,
-              'info'
-            )
-          }}"
-
-          role="{{
-            'alert'
-            if categoria == 'error'
-            else 'status'
-          }}"
-        >
-          <span>
-            {{ mensaje }}
-          </span>
-          <button
-            type="button"
-            class="flash__close"
-            aria-label="Cerrar mensaje"
-          >
-            &times;
-          </button>
-        </div>
-        {% endfor %}
-      </div>
-
-    {% endif %}
-    {% endwith %}
-    <div class="page-head">
-      <h1>
-        {% block titulo_pagina %}
-        {% endblock %}
-      </h1>
-      <div class="page-head__actions">
-        {% block acciones %}
-        {% endblock %}
-      </div>
     </div>
-    {% block contenido %}
 
-    {% endblock %}
+    <script src="{{ url_for('static', filename='js/layout.js') }}"></script>
 
-  </main>
-
-
-</div>
-
-<script
-  src="{{ url_for('static', filename='js/layout.js') }}"
-></script>
-
-
-{% block scripts_extra %}
-
-{% endblock %}
-
+    {% block scripts_extra %}{% endblock %}
 
 </body>
-
 </html>
