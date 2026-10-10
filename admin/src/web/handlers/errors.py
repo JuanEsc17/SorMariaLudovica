@@ -34,13 +34,21 @@ def bad_request(description='Los datos enviados no son validos.', detalles=None)
     return _build_error_response(400, 'Solicitud invalida', description, detalles)
 
 def not_found(error=None):
+    """Respuesta 404 cuando la ruta no existe."""
     return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
 
 def unauthorized(error=None):
+    """Respuesta 401 cuando el usuario no esta autenticado o no tiene permisos para acceder a un recurso."""
     return _build_error_response(401, 'No autorizado', 'No tenes permiso para acceder a esta pagina.')
 
 def internal_server_error(error=None):
+    """Respuesta 500 cuando ocurre un error inesperado en el servidor."""
     return _build_error_response(500, 'Error interno del servidor', 'Ocurrio un error inesperado en el servidor.')
 
 def forbidden(error=None):
+    """Respuesta 403 cuando el usuario no tiene permisos para acceder a un recurso."""
     return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
+
+def conflict(description='El recurso entra en conflicto con el estado actual.'):
+    """Respuesta 409 cuando la operación choca con algo que ya existe (ej. comida ya entregada)."""
+    return _build_error_response(409, 'Conflicto', description)
