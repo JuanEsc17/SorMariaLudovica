@@ -1,0 +1,191 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Nuevo usuario{% endblock %}
+
+{% block titulo_pagina %}Nuevo usuario{% endblock %}
+
+{% block acciones %}
+<a href="{{ url_for('usuarios.index') }}" class="btn">
+    ← Volver al listado
+</a>
+{% endblock %}
+
+{% block contenido %}
+<div class="users-page users-form-page">
+
+    <p class="users-description">
+        Completá los datos para registrar un nuevo usuario en el sistema.
+    </p>
+
+    <section class="panel users-form-panel">
+
+        <div class="users-section__header">
+            <h2>Datos del usuario</h2>
+            <p>Los campos marcados como obligatorios deben completarse.</p>
+        </div>
+
+        <form
+            method="POST"
+            action="{{ url_for('usuarios.new') }}"
+            class="users-form"
+        >
+
+            <div class="users-form-grid">
+
+                <label class="users-field">
+                    Nombre *
+                    <input
+                        type="text"
+                        name="nombre"
+                        value="{{ datos.get('nombre', '') or '' }}"
+                        autocomplete="given-name"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Apellido *
+                    <input
+                        type="text"
+                        name="apellido"
+                        value="{{ datos.get('apellido', '') or '' }}"
+                        autocomplete="family-name"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Correo electrónico *
+                    <input
+                        type="email"
+                        name="email"
+                        value="{{ datos.get('email', '') or '' }}"
+                        autocomplete="email"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    DNI *
+                    <input
+                        type="text"
+                        name="dni"
+                        value="{{ datos.get('dni', '') or '' }}"
+                        inputmode="numeric"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Contraseña *
+                    <input
+                        type="password"
+                        name="password"
+                        autocomplete="new-password"
+                        required
+                    >
+                    <span class="users-field-help">
+                        Se utilizará para iniciar sesión en el sistema.
+                    </span>
+                </label>
+
+                <label class="users-field">
+                    Rol *
+                    <select name="rol_id" id="select_rol" required>
+                        <option value="">Seleccioná un rol</option>
+
+                        {% for rol in roles %}
+                            <option
+                                value="{{ rol.id }}"
+                                {% if datos.get('rol_id')|string == rol.id|string %}selected{% endif %}
+                            >
+                                {{ rol.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <label class="users-field">
+                    Sector
+                    <select name="sector_id" id="select_sector">
+                        <option value="">Sin sector asignado</option>
+
+                        {% for sector in sectores %}
+                            <option
+                                value="{{ sector.id }}"
+                                {% if datos.get('sector_id')|string == sector.id|string %}selected{% endif %}
+                            >
+                                {{ sector.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+
+                    <span class="users-field-help" id="sector_help">
+                        Es obligatorio para el rol Jefe de Servicio.
+                    </span>
+                </label>
+
+            </div>
+
+            <div class="users-form-check">
+                <input
+                    type="checkbox"
+                    name="activo"
+                    id="check_activo"
+                    {% if datos.get('activo', True) %}checked{% endif %}
+                >
+
+                <label for="check_activo">
+                    Usuario activo
+                    <span>
+                        Si está activo, podrá ingresar al sistema según sus permisos.
+                    </span>
+                </label>
+            </div>
+
+            <div class="users-form-actions">
+                <a href="{{ url_for('usuarios.index') }}" class="btn">
+                    Cancelar
+                </a>
+
+                <button type="submit" class="btn btn--primary">
+                    Guardar usuario
+                </button>
+            </div>
+
+        </form>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const rolSelect = document.getElementById("select_rol");
+        const sectorSelect = document.getElementById("select_sector");
+        const sectorHelp = document.getElementById("sector_help");
+
+        function actualizarSector() {
+            const rolSeleccionado =
+                rolSelect.options[rolSelect.selectedIndex];
+
+            const esJefe =
+                rolSeleccionado &&
+                rolSeleccionado.text.trim() === "Jefe de Servicio";
+
+            sectorSelect.required = esJefe;
+
+            sectorHelp.textContent = esJefe
+                ? "Obligatorio para el rol Jefe de Servicio."
+                : "Los demás roles no requieren un sector asignado.";
+
+            if (!esJefe) {
+                sectorSelect.value = "";
+            }
+        }
+
+        rolSelect.addEventListener("change", actualizarSector);
+        actualizarSector();
+    });
+</script>
+{% endblock %}

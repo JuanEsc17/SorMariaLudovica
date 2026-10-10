@@ -21,6 +21,14 @@ class ConfiguracionSistema(BaseModel):
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
     )
 
+    def to_dict(self):
+        return {
+            "elementos_por_pagina": self.elementos_por_pagina,
+            "modo_mantenimiento": self.modo_mantenimiento,
+            "mensaje_mantenimiento": self.mensaje_mantenimiento,
+            "fecha_modificacion": self.fecha_modificacion,
+        }
+
     # Compatibilidad
     @property
     def items_per_page(self) -> int:

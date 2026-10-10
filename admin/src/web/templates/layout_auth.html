@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>{% block titulo %}Iniciar sesión{% endblock %} · Servicio de Alimentación</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    >
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/login.css') }}"
+    >
+
+    {% block head_extra %}{% endblock %}
+</head>
+
+<body class="auth-body">
+
+    <main class="auth-container">
+
+        <header class="auth-brand">
+            <div class="auth-brand__logo" aria-hidden="true">
+                H
+            </div>
+
+            <div class="auth-brand__text">
+                <span class="auth-brand__title">
+                    Hospital Sor María Ludovica
+                </span>
+
+                <span class="auth-brand__subtitle">
+                    Servicio de Alimentación
+                </span>
+            </div>
+        </header>
+
+        <section class="auth-content">
+            {% block contenido %}{% endblock %}
+        </section>
+
+        <footer class="auth-footer">
+            Sistema de gestión · Hospital Sor María Ludovica
+        </footer>
+
+    </main>
+
+    {% block scripts_extra %}{% endblock %}
+
+</body>
+</html>
