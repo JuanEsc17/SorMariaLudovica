@@ -1,0 +1,176 @@
+"""Lógica de negocio para registrar y consultar entregas de comidas."""
+from datetime import date
+from typing import List, Optional, Tuple
+
+from sqlalchemy.exc import IntegrityError
+
+from src.core.database import db
+from src.core.models.DetalleEntrega import DetalleEntrega
+from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
+from src.core.models.Entrega import Entrega
+from src.core.models.Personal import Personal
+from src.core.services.comidas_autorizadas_service import consulta_comidas_autorizadas, serializar_persona
+
+from src.core import obtener_configuracion_sistema #para obtener el valor de elementos_por_pagina en listar_entregas
+
+
+class EntregaService:
+    """Lógica de negocio y consultas a la base de datos para el módulo de Entregas."""
+
+    @staticmethod
+    def _nombres(personas: dict, ids: List[int]) -> str:
+        """Arma 'Apellido, Nombre (DNI ...)' de cada persona para los mensajes de error."""
+        return "; ".join(
+            f"{personas[pid].apellido}, {personas[pid].nombre} (DNI {personas[pid].dni})"
+            for pid in ids
+        )
+
+    @staticmethod
+    def registrar_entrega( #para el endpoint POST /api/deliveries
+        usuario_id: int,
+        tipo_comida: TipoComidaEnum,
+        personas_ids: List[int],
+        responsable_id: int,
+    ) -> Tuple[Optional[Entrega], Optional[str], int]:
+        """
+        Registra en una sola operación la entrega de una comida a una o varias personas.
+
+        Reglas:
+        - La fecha es la de hoy; la fecha/hora de registro la completa la base.
+        - Cada persona debe tener la comida autorizada para hoy y aún no entregada.
+        - Todo se guarda en una única transacción: o se registran todas o ninguna.
+
+        Devuelve (entrega, None, 201) si sale bien, o (None, mensaje_error, status) si no.
+        """
+        hoy = date.today()
+
+        # 1. Que existan todas las personas y el responsable
+        ids_buscados = set(personas_ids) | {responsable_id}
+        personas = {
+            p.id: p
+            for p in db.session.query(Personal).filter(Personal.id.in_(ids_buscados)).all()
+        }
+        inexistentes = sorted(ids_buscados - personas.keys())
+        if inexistentes:
+            return None, f"No existen personas con id: {inexistentes}.", 400
+
+        # 2. Autorizaciones de hoy para esa comida (misma consulta que /authorized-meals)
+        filas = (
+            consulta_comidas_autorizadas()
+            .filter(
+                DetallePedido.personal_id.in_(personas_ids),
+                DetallePedido.fecha == hoy,
+                DetallePedido.tipo_comida == tipo_comida,
+            )
+            .all()
+        )
+
+        pendientes = {}
+        con_autorizacion = set()
+        for detalle, entrega_id in filas:
+            con_autorizacion.add(detalle.personal_id)
+            if entrega_id is None:
+                pendientes.setdefault(detalle.personal_id, detalle)
+
+        # 3. Reglas: primero que estén autorizadas, después que no estén entregadas
+        sin_autorizacion = [pid for pid in personas_ids if pid not in con_autorizacion]
+        if sin_autorizacion:
+            nombres = EntregaService._nombres(personas, sin_autorizacion)
+            return None, f"Sin autorización vigente para {tipo_comida.value} del {hoy.isoformat()}: {nombres}.", 400
+
+        ya_entregadas = [pid for pid in personas_ids if pid not in pendientes]
+        if ya_entregadas:
+            nombres = EntregaService._nombres(personas, ya_entregadas)
+            return None, f"Ya retiraron {tipo_comida.value} del {hoy.isoformat()}: {nombres}.", 409
+
+        # 4. Guardar todo en una única transacción
+        entrega = Entrega(usuario_entrega_id=usuario_id, personal_retiro_id=responsable_id)
+        for pid in personas_ids:
+            entrega.detalles.append(DetalleEntrega(detalle_pedido=pendientes[pid]))
+        db.session.add(entrega)
+
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Dos usuarios registraron la misma comida a la vez: detalle_pedido_id es UNIQUE
+            db.session.rollback()
+            return None, "La comida fue entregada por otra operación simultánea.", 409
+
+        return entrega, None, 201
+
+    @staticmethod
+    def listar_entregas( #para el endpoint GET /api/deliveries
+        fecha=None, sector_id=None, tipo_comida=None, page: int = 1, per_page: Optional[int] = None
+    ) -> Tuple[List[Entrega], int, int]:
+        """
+        Lista entregas paginadas, filtrando por los datos de la comida entregada.
+
+        Si no se indica per_page, se usa el configurado en Ajustes del sistema (máx. 25).
+
+        Devuelve (entregas de la página, total de entregas, per_page usado).
+        """
+        if not per_page:
+            configuracion = obtener_configuracion_sistema()
+            per_page = configuracion.elementos_por_pagina if configuracion else 25
+        per_page = min(per_page, 25)
+
+        query = (
+            db.session.query(Entrega)
+            .join(Entrega.detalles)
+            .join(DetalleEntrega.detalle_pedido)
+        )
+        if fecha:
+            query = query.filter(DetallePedido.fecha == fecha)
+        if sector_id:
+            query = query.filter(DetallePedido.sector_id == sector_id)
+        if tipo_comida:
+            query = query.filter(DetallePedido.tipo_comida == tipo_comida)
+
+        query = query.distinct()
+        total = query.count()
+        entregas = (
+            query.order_by(Entrega.fecha_entrega.desc(), Entrega.id.desc())
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+            .all()
+        )
+        return entregas, total, per_page
+
+    @staticmethod
+    def obtener_entrega(entrega_id: int) -> Optional[Entrega]: #para el endpoint GET /api/deliveries/<id>
+        """Obtiene una entrega por su ID o None si no existe."""
+        return db.session.get(Entrega, entrega_id)
+    
+    @staticmethod
+    def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict: #para el endpoint GET /api/deliveries y GET /api/deliveries/<id>
+        """
+        Convierte una entrega en un diccionario para la API.
+
+        Si `completo` es True incluye cada persona con su comida, menú y sector.
+        """
+        detalles = [d.detalle_pedido for d in entrega.detalles]
+        datos = {
+            "id": entrega.id,
+            "fecha_hora": entrega.fecha_entrega.isoformat() if entrega.fecha_entrega else None,
+            "registrada_por": {
+                "id": entrega.usuario_entrega.id,
+                "nombre": entrega.usuario_entrega.nombre,
+                "apellido": entrega.usuario_entrega.apellido,
+            },
+            "responsable": serializar_persona(entrega.personal_retiro),
+            "tipo_comida": detalles[0].tipo_comida.value if detalles else None,
+            "fecha_comida": detalles[0].fecha.isoformat() if detalles else None,
+            "cantidad_personas": len(detalles),
+        }
+        if completo:
+            datos["personas"] = [
+                {
+                    "detalle_pedido_id": d.id,
+                    "persona": serializar_persona(d.personal),
+                    "tipo_menu": {"id": d.tipo_menu.id, "nombre": d.tipo_menu.nombre},
+                    "sector": {"id": d.sector.id, "nombre": d.sector.nombre},
+                    "condicion": d.condicion.value,
+                }
+                for d in detalles
+            ]
+        return datos
