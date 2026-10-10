@@ -1,38 +1,22 @@
 """Controlador de la aplicación privada: módulo de usuarios."""
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash
 from src.core.services.usuario_service import UsuarioService
 from src.core.models.Rol import Rol
 from src.core.models.Sector import Sector
+from src.web.decorators.auth import permission_required
 from src.core.database import db
 
 # Blueprint para el módulo de usuarios dentro de la aplicación privada
 bp = Blueprint("usuarios", __name__, url_prefix="/admin/usuarios")
 
 
-def verificar_permiso_admin():
-    """Función auxiliar para asegurar que solo los administradores accedan."""
-    if "user_id" not in session:
-        flash("Debe iniciar sesión para acceder al panel de administración.", "warning")
-        return redirect(url_for("admin_auth.login"))
-
-    rol_actual = session.get("user_role")
-    if rol_actual != "Administrador":
-        flash("No tiene permisos para acceder al módulo de gestión de usuarios.", "danger")
-        return redirect(url_for("admin_auth.login"))
-    
-    return None
-
-
 @bp.route("/", methods=["GET"])
+@permission_required("user_index")
 def index():
     """
     Lista principal de usuarios con filtros combinados, paginación del lado del servidor
     y ordenamiento configurable.
     """
-    acceso_denegado = verificar_permiso_admin()
-    if acceso_denegado:
-        return acceso_denegado
-
     # Lectura de parámetros de búsqueda y filtros desde la query string
     busqueda = request.args.get("busqueda", "").strip()
     email = request.args.get("email", "").strip()
@@ -96,12 +80,9 @@ def index():
 
 
 @bp.route("/new", methods=["GET", "POST"])
+@permission_required("user_new")
 def new():
     """Formulario y acción para crear un nuevo usuario."""
-    acceso_denegado = verificar_permiso_admin()
-    if acceso_denegado:
-        return acceso_denegado
-
     if request.method == "POST":
         datos = {
             "email": request.form.get("email"),
@@ -131,12 +112,9 @@ def new():
 
 
 @bp.route("/<int:id_usuario>/edit", methods=["GET", "POST"])
+@permission_required("user_update")
 def edit(id_usuario: int):
     """Formulario y acción para editar un usuario existente."""
-    acceso_denegado = verificar_permiso_admin()
-    if acceso_denegado:
-        return acceso_denegado
-
     usuario = UsuarioService.obtener_por_id(id_usuario)
     if not usuario:
         flash("El usuario solicitado no existe.", "warning")
@@ -171,12 +149,9 @@ def edit(id_usuario: int):
 
 
 @bp.route("/<int:id_usuario>/toggle_block", methods=["POST"])
+@permission_required("user_block")
 def toggle_block(id_usuario: int):
     """Acción rápida para bloquear o desbloquear la cuenta de un usuario."""
-    acceso_denegado = verificar_permiso_admin()
-    if acceso_denegado:
-        return acceso_denegado
-
     usuario = UsuarioService.obtener_por_id(id_usuario)
     if not usuario:
         flash("Usuario no encontrado.", "warning")

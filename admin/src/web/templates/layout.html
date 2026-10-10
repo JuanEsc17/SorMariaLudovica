@@ -120,6 +120,7 @@
 
             <ul>
                 {% for blueprint, endpoint, texto in items_menu %}
+                    {% if tiene_permiso(permiso) %}
                     <li>
                         <a
                             href="{{ url_for(endpoint) }}"
@@ -135,6 +136,7 @@
                             {{ texto }}
                         </a>
                     </li>
+                    {% endif %}
                 {% endfor %}
             </ul>
         </nav>
