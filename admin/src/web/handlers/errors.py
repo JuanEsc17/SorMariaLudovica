@@ -7,27 +7,20 @@ class HTTPError:
     message: str
     description: str
 
-def _build_error_response(code, message, description, detalles=None):
+def _build_error_response(code, message, description, details=None):
     """
     Funcion auxiliar: si la ruta empieza con '/api/', retorna JSON.
     Si no, renderiza la vista de error HTML.
     """
     if request.path.startswith('/api/'):
-        cuerpo = {
-            "code": code,
-            "message": message,
-            "description": description
-        }
-        if detalles:
-            cuerpo["detalles"] = detalles
-        return jsonify({"error": cuerpo}), code
-    
-    error_info = HTTPError(
-        code=code,
-        message=message,
-        description=description
-    )
+        body = {"code": code, "message": message, "description": description}
+        if details:
+            body["details"] = details
+        return jsonify({"error": body}), code
+
+    error_info = HTTPError(code=code, message=message, description=description)
     return render_template('error.html', error=error_info), code
+
 
 def not_found(error=None):
     """Respuesta 404 cuando la ruta no existe."""
@@ -45,11 +38,11 @@ def forbidden(error=None):
     """Respuesta 403 cuando el usuario no tiene permisos para acceder a un recurso."""
     return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
 
-def bad_request(description='Los datos enviados no son validos.', detalles=None):
-    """Respuesta 400 para datos de entrada invalidos, con el detalle de cada error."""
-    return _build_error_response(400, 'Solicitud invalida', description, detalles)
+def bad_request(error=None, description='Los datos enviados no son validos.', details=None):
+    return _build_error_response(400, 'Solicitud invalida', description, details)
 
-def conflict(description='El recurso entra en conflicto con el estado actual.'):
-    """Respuesta 409 cuando la operación choca con algo que ya existe (ej. comida ya entregada)."""
+def method_not_allowed(error=None):
+    return _build_error_response(405, 'Metodo no permitido', 'El metodo HTTP no esta permitido en esta ruta.')
+
+def conflict(error=None, description='El recurso entra en conflicto con el estado actual.'):
     return _build_error_response(409, 'Conflicto', description)
-

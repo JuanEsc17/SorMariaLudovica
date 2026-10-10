@@ -2,7 +2,7 @@ from flask import Flask
 from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
 from .config import config
-from src.web.api import sectors, menu, personnel, configuration, cupos, authorized_meals, deliveries
+from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
 from src.core.database import db, create_tables
 from src.web.api.auth import bp as auth_bp
@@ -33,7 +33,9 @@ def create_app(env="development", static_folder="../../static"):
 
     for modulo in (auth, usuarios, sectores, personal, tipos_menu, ajustes):
         app.register_blueprint(modulo.bp)
-    
+
+    app.register_blueprint(requests.bp, url_prefix="/api/requests")
+    app.register_blueprint(authorizations.bp, url_prefix="/api/authorizations") 
     app.register_blueprint(sectors.bp, url_prefix="/api/sectors")
     app.register_blueprint(menu.bp, url_prefix="/api/menu-types")
     app.register_blueprint(personnel.bp, url_prefix="/api/personnel-types")
@@ -47,7 +49,8 @@ def create_app(env="development", static_folder="../../static"):
     app.register_error_handler(401, errors.unauthorized)
     app.register_error_handler(500, errors.internal_server_error)
     app.register_error_handler(403, errors.forbidden)
-    app.register_error_handler(400, errors.bad_request())
-    app.register_error_handler(409, errors.conflict())
+    app.register_error_handler(400, errors.bad_request)
+    app.register_error_handler(405, errors.method_not_allowed)
+    app.register_error_handler(409, errors.conflict)
 
     return app

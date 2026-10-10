@@ -1,5 +1,14 @@
 """Controlador de la aplicación privada: módulo de sectores."""
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, request, flash, redirect, url_for
+from src.core.services.sector_service import listar_sectores
+from src.core import obtener_jefes_servicio
+from src.core.services.sector_service import eliminar_o_desactivar_sector
+from src.core.database import db
+from src.core.models.Sector import Sector
+from src.core.models.Usuario import Usuario
+from src.core.models.Rol import Rol
+from src.core.services.sector_service import actualizar_sector, crear_sector
+
 #todo el CRUD de sectores, listado, creación, edición, eliminación
 bp = Blueprint("sectores", __name__, url_prefix="/admin/sectores")
 
@@ -7,4 +16,143 @@ bp = Blueprint("sectores", __name__, url_prefix="/admin/sectores")
 @bp.get("/")
 def index():
     """Muestra el listado de sectores."""
-    return render_template("sectores/index.html")
+    #1. Leer parámetros de la URL
+    page = request.args.get("page", 1, type=int)
+    nombre = request.args.get("nombre", "").strip()
+    estado = request.args.get("estado", "todos")
+    jefe_id = request.args.get("jefe_id", type=int)
+    order_by = request.args.get("order_by", "nombre")
+    order_dir = request.args.get("order_dir", "asc")
+
+    #2. Agrupar filtros para reenviarlos al template 
+    filtros = {
+        "page": page,
+        "nombre": nombre,
+        "estado": estado,
+        "jefe_id": jefe_id,
+        "order_by": order_by,
+        "order_dir": order_dir
+    }
+
+    #3. Consultar los datos paginados y filtrados
+    #paginacion nos devolvera los sectores, total de paginas, etc.
+    resultado_paginado = listar_sectores(
+        pagina=page,
+        nombre=nombre,
+        estado=estado,
+        jefe_id=jefe_id,
+        ordenar=order_by,
+        direccion=order_dir
+    )
+
+    #4. Obtener listas para combos
+    jefes = obtener_jefes_servicio()
+
+    return render_template(
+        "sectores/index.html",
+        sectores=resultado_paginado["items"],
+        paginacion=resultado_paginado,
+        filtros=filtros,
+        jefes=jefes,
+    )
+
+@bp.get("/<int:id>/editar")
+def editar(id):
+    """Muestra el formulario de edición de un sector."""
+    sector = db.session.get(Sector, id)
+    if not sector:
+        flash("Sector no encontrado.", "error")
+        return redirect(url_for("sectores.index"))
+
+    jefes = obtener_jefes_servicio()
+    # IDs de los jefes actualmente asignados a este sector
+    jefes_asignados_ids = [u.id for u in sector.usuarios]
+
+    return render_template(
+        "sectores/editar.html",
+        sector=sector,
+        jefes=jefes,
+        jefes_asignados_ids=jefes_asignados_ids
+    )
+
+
+@bp.post("/<int:id>/editar")
+def actualizar(id):
+    """Procesa la actualización de un sector."""
+    sector = db.session.get(Sector, id)
+    if not sector:
+        flash("Sector no encontrado.", "error")
+        return redirect(url_for("sectores.index"))
+
+    nombre = request.form.get("nombre", "").strip()
+    descripcion = request.form.get("descripcion", "").strip()
+    activo = "activo" in request.form
+    jefes_ids = [int(x) for x in request.form.getlist("jefes_ids")]
+
+    # --- Validaciones mínimas ---
+    if not nombre:
+        flash("El nombre es obligatorio.", "error")
+        return redirect(url_for("sectores.editar", id=id))
+
+    # Unicidad de nombre (excluyendo el sector actual)
+    existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre), Sector.id != id).first()
+    if existente:
+        flash("Ya existe otro sector con ese nombre.", "error")
+        return redirect(url_for("sectores.editar", id=id))
+
+    # Regla: No desactivar si tiene usuarios activos asignados
+    if not activo and any(u.activo for u in sector.usuarios):
+        flash("No se puede desactivar el sector porque tiene usuarios activos asignados.", "error")
+        return redirect(url_for("sectores.editar", id=id))
+
+    actualizar_sector(sector, nombre, descripcion, activo, jefes_ids)
+    flash(f"Sector '{sector.nombre}' actualizado con éxito.", "exito")
+    return redirect(url_for("sectores.index"))
+
+
+@bp.post("/<int:id>/eliminar")
+def eliminar(id):
+    """Elimina o desactiva un sector si tiene dependencias."""
+    exito, mensaje = eliminar_o_desactivar_sector(id)
+    if exito:
+        flash(mensaje, "success")
+    else:
+        flash(mensaje, "error")
+    return redirect(url_for("sectores.index")) 
+
+
+@bp.get("/nuevo")
+def nuevo():
+    """Muestra el formulario de creación de un nuevo sector."""
+    jefes = obtener_jefes_servicio()
+    return render_template("sectores/nuevo.html", jefes=jefes)
+
+@bp.post("/nuevo")
+def crear():
+    """Procesa la creacion de un nuevo sector"""
+    nombre = request.form.get("nombre", "").strip() 
+    descripcion = request.form.get("descripcion", "").strip()
+    activo = "activo" in request.form
+    jefes_ids = [int(x) for x in request.form.getlist("jefes_ids")]
+
+    #--- Validaciones ---
+    if not nombre:
+        flash("El nombre es obligatorio", "error")
+        return redirect(url_for("sectores.nuevo"))
+    
+    existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre)).first()
+
+    if existente:
+        flash("Ya existe otro sector con ese nombre", "error")
+        return redirect(url_for("sectores.nuevo"))
+    
+    #crwacion
+    sector = crear_sector(
+        nombre=nombre,
+        descripcion=descripcion,
+        activo=activo,
+        jefes_ids=jefes_ids,
+    )
+
+    flash(f'Sector {sector.nombre} creado exitosamente', "exito")
+    return redirect(url_for("sectores.index"))
