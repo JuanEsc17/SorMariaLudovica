@@ -2,7 +2,7 @@ from flask import Flask
 from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
 from .config import config
-from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations
+from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
 from src.core.database import db, create_tables
 from src.web.api.auth import bp as auth_bp
@@ -44,6 +44,8 @@ def create_app(env="development", static_folder="../../static"):
     app.register_blueprint(configuration.bp, url_prefix="/api/configuration")
     app.register_blueprint(authorized_meals.bp, url_prefix="/api/authorized-meals")
     app.register_blueprint(deliveries.bp, url_prefix="/api/deliveries")
+    app.register_blueprint(summaries.bp, url_prefix="/api/summaries")
+
 
     app.register_error_handler(404, errors.not_found)
     app.register_error_handler(401, errors.unauthorized)
