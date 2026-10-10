@@ -12,12 +12,13 @@ bp = Blueprint("usuarios", __name__, url_prefix="/admin/usuarios")
 def verificar_permiso_admin():
     """Función auxiliar para asegurar que solo los administradores accedan."""
     if "user_id" not in session:
-        return redirect(url_for("auth.login"))
+        flash("Debe iniciar sesión para acceder al panel de administración.", "warning")
+        return redirect(url_for("admin_auth.login"))
 
     rol_actual = session.get("user_role")
     if rol_actual != "Administrador":
         flash("No tiene permisos para acceder al módulo de gestión de usuarios.", "danger")
-        return redirect(url_for("home.index"))
+        return redirect(url_for("admin_auth.login"))
     
     return None
 
@@ -190,13 +191,4 @@ def toggle_block(id_usuario: int):
         estado_str = "desbloqueado" if nuevo_estado else "bloqueado"
         flash(f"El usuario '{usuario.nombre} {usuario.apellido}' ha sido {estado_str}.", "success")
 
-    return redirect(url_for("usuarios.index"))
-
-@bp.route("/dev_login")
-def dev_login():
-    """Forzar sesión local como Administrador."""
-    session["user_id"] = 1
-    session["user_name"] = "Admin Demo"
-    session["user_role"] = "Administrador"
-    flash("Sesión de desarrollo iniciada como Administrador.", "success")
     return redirect(url_for("usuarios.index"))
