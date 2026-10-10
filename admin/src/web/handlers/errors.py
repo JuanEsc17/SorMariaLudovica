@@ -29,10 +29,6 @@ def _build_error_response(code, message, description, detalles=None):
     )
     return render_template('error.html', error=error_info), code
 
-def bad_request(description='Los datos enviados no son validos.', detalles=None):
-    """Respuesta 400 para datos de entrada invalidos, con el detalle de cada error."""
-    return _build_error_response(400, 'Solicitud invalida', description, detalles)
-
 def not_found(error=None):
     """Respuesta 404 cuando la ruta no existe."""
     return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
@@ -49,6 +45,11 @@ def forbidden(error=None):
     """Respuesta 403 cuando el usuario no tiene permisos para acceder a un recurso."""
     return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
 
+def bad_request(description='Los datos enviados no son validos.', detalles=None):
+    """Respuesta 400 para datos de entrada invalidos, con el detalle de cada error."""
+    return _build_error_response(400, 'Solicitud invalida', description, detalles)
+
 def conflict(description='El recurso entra en conflicto con el estado actual.'):
     """Respuesta 409 cuando la operación choca con algo que ya existe (ej. comida ya entregada)."""
     return _build_error_response(409, 'Conflicto', description)
+

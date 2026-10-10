@@ -47,7 +47,7 @@ def create_app(env="development", static_folder="../../static"):
     app.register_error_handler(401, errors.unauthorized)
     app.register_error_handler(500, errors.internal_server_error)
     app.register_error_handler(403, errors.forbidden)
-    app.register_error_handler(400, lambda e: errors.bad_request())
-    app.register_error_handler(409, lambda e: errors.conflict())
+    app.register_error_handler(400, errors.bad_request())
+    app.register_error_handler(409, errors.conflict())
 
     return app
