@@ -17,13 +17,13 @@ class BaseModel(DeclarativeBase):
 
 
 def create_tables():
-    from src.core.models import Rol, Usuario, Sector, TipoPersonal, TipoMenu, Personal, ConfiguracionSistema, Cupo, Pedido, DetallePedido, Entrega, DetalleEntrega
+    from src.core.models import Rol, Usuario, Sector, TipoPersonal, TipoMenu, Personal, ConfiguracionSistema, Cupo, Pedido, DetallePedido, Entrega, DetalleEntrega, RegistroOperacion
 
     BaseModel.metadata.create_all(db.engine)
 
 
 def reset_db():
-    from src.core.models import Rol, Usuario, Sector, TipoPersonal, TipoMenu, Personal, ConfiguracionSistema, Cupo, Pedido, DetallePedido, Entrega, DetalleEntrega
+    from src.core.models import Rol, Usuario, Sector, TipoPersonal, TipoMenu, Personal, ConfiguracionSistema, Cupo, Pedido, DetallePedido, Entrega, DetalleEntrega, RegistroOperacion
 
     BaseModel.metadata.drop_all(db.engine)
     BaseModel.metadata.create_all(db.engine)

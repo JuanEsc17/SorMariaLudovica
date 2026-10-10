@@ -1,0 +1,86 @@
+{% extends "layout_auth.html" %}
+
+{% block titulo %}Iniciar sesión{% endblock %}
+
+{% block contenido %}
+
+<div class="login-card">
+
+    <div class="login-heading">
+        <span class="login-heading__eyebrow">ACCESO AL SISTEMA</span>
+
+        <h1>Bienvenido/a</h1>
+
+        <p>
+            Ingresá tus credenciales para acceder al panel de administración.
+        </p>
+    </div>
+
+    {# Mensajes enviados desde Flask mediante flash() #}
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+        {% if mensajes %}
+            <div class="login-messages" aria-live="polite">
+                {% for categoria, mensaje in mensajes %}
+                    <div
+                        class="login-alert login-alert--{{ categoria }}"
+                        role="{{ 'alert' if categoria == 'danger' or categoria == 'error' else 'status' }}"
+                    >
+                        {{ mensaje }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <form
+        class="login-form"
+        method="POST"
+        action="{{ url_for('admin_auth.login') }}"
+    >
+
+        <div class="form-group">
+            <label for="email">Correo electrónico</label>
+
+            <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="nombre@hospital.com"
+                value="{{ email|default('') }}"
+                autocomplete="username"
+                required
+                autofocus
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="password">Contraseña</label>
+
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Ingresá tu contraseña"
+                autocomplete="current-password"
+                required
+            >
+        </div>
+
+        <button type="submit" class="login-button">
+            <span>Iniciar sesión</span>
+            <span class="login-button__arrow" aria-hidden="true">→</span>
+        </button>
+
+    </form>
+
+    <div class="login-security">
+        <span class="login-security__icon" aria-hidden="true">✓</span>
+
+        <p>
+            Acceso exclusivo para usuarios con rol Administrador.
+        </p>
+    </div>
+
+</div>
+
+{% endblock %}

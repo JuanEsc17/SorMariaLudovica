@@ -1,11 +1,10 @@
 import enum
 from datetime import date, datetime
 from typing import Optional, List
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, func
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, func,UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import BaseModel
-
 
 class TipoComidaEnum(enum.Enum):
     desayuno = "desayuno"
@@ -35,7 +34,14 @@ class DetallePedido(BaseModel):
     """Línea nominada de un pedido: una persona + una fecha + un tipo de comida."""
 
     __tablename__ = "detalles_pedido"
-
+    #no se repitan solicitudes de comida para la misma persona, sector, fecha y tipo de comida
+    __table_args__ = (
+        UniqueConstraint(
+            "personal_id", "sector_id", "fecha", "tipo_comida",
+            name="uq_detalle_persona_sector_fecha_comida",
+        ),
+    )
+    
     id: Mapped[int] = mapped_column(primary_key=True)
 
     pedido_id: Mapped[int] = mapped_column(

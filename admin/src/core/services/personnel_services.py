@@ -1,10 +1,10 @@
-from __future__ import annotations
-from typing import List, Optional, Any
+from typing import List, Optional
 from src.core.database import db
 from src.core.models import Personal, TipoPersonal, DetallePedido, Entrega
+from src.core.models.Personal import Personal
 from sqlalchemy import or_, select, exists
 
-def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tuple[List[Personal], int]:
+def list_all_personnel(filters: dict[str, any], current_user: any = None) -> tuple[List[Personal], int]:
     """Busca y lista personal aplicando filtros, paginación (max 25) y restricciones por rol."""
     query = select(Personal)
 
@@ -12,15 +12,15 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
     if current_user and getattr(current_user, "role", "") == "Jefe de Servicio":
         user_sector_id = getattr(current_user, "sector_id", None)
 
-        # Ve su propio sector ó personas de tipo Residente.
+        # Ve su propio sector o personas de tipo Residente.
         query = query.join(Personal.tipo_personal).where(
-            or_ (
+            or_(
                 Personal.sector_id == user_sector_id,
                 TipoPersonal.nombre == "Residente"
             )
         )
 
-    # Filtros dinamicos de busqueda.
+    # Filtros dinámicos de búsqueda.
     if filters.get("dni"):
         query = query.where(Personal.dni.ilike(f"%{filters['dni']}%"))
     if filters.get("nombre"):
@@ -33,15 +33,16 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
     if filters.get("sector_id"):
         query = query.where(Personal.sector_id == filters["sector_id"])
     if filters.get("tipo_personal_id"):
+        # Corregido typo: tipo_perosnal_id -> tipo_personal_id
         query = query.where(Personal.tipo_personal_id == filters["tipo_personal_id"])
 
     # Estado: Por defecto solo personas activas.
-    activo = filters.get("activo", "true").lower() == "true"
+    activo = str(filters.get("activo", "true")).lower() == "true"
     query = query.where(Personal.activo == activo)
 
-    # Paginacion (Maximo 25 por pagina).
-    page = int(filters.get("page", 1)) # Obtengo el numero de pagina, por defecto 1.
-    per_page = min(int(filters.get("per_page", 25)), 25) # Obtengo el numero de registros por pagina, por defecto 25.
+    # Paginación (Máximo 25 por página).
+    page = int(filters.get("page", 1))
+    per_page = min(int(filters.get("per_page", 25)), 25)
 
     total = len(db.session.scalars(query).all())
     paginated_query = query.offset((page - 1) * per_page).limit(per_page)
@@ -50,7 +51,7 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
     return list(results), total
 
 
-def get_personnel_by_id(personnel_id:int, current_user: Any = None) -> tuple[Optional[Personal], Optional[str]]:
+def get_personnel_by_id(personnel_id: int, current_user: any = None) -> tuple[Optional[Personal], Optional[str]]:
     """Obtiene una persona validando permisos de visibilidad si es Jefe de Servicio."""
     persona = db.session.get(Personal, personnel_id)
     if not persona:
@@ -61,10 +62,10 @@ def get_personnel_by_id(personnel_id:int, current_user: Any = None) -> tuple[Opt
         is_residente = persona.tipo_personal.nombre == "Residente" if persona.tipo_personal else False
 
         if persona.sector_id != user_sector_id and not is_residente:
-            return None, "FORBIDDEN" # Se traducira a HTTP 403
+            return None, "FORBIDDEN"  # Se traducirá a HTTP 403
         
     return persona, None
-    
+
 
 def list_personnel_by_sector(sector_id: int):
     """Obtiene el personal activo de un sector específico."""
@@ -108,8 +109,8 @@ def validate_personnel_data(data: dict, is_update: bool = False, current_id: Opt
 
     # Chequeo de DNI Único
     if dni:
-        query = select(Personal).where(Personal.dni == dni) # Consulta base buscando cualquier registro que tenga ese dni.
-        if is_update and current_id: # Si estoy editando busco si hay alguien mas con el mismo DNI.
+        query = select(Personal).where(Personal.dni == dni)
+        if is_update and current_id:
             query = query.where(Personal.id != current_id)
         existing = db.session.scalar(query)
         if existing: 
@@ -130,6 +131,7 @@ def create_personnel(data: dict):
     if errors:
         return None, errors
 
+    # Corregidos atributos del constructor y typo tiop_menu_id -> tipo_menu_id
     new_person = Personal(
         dni=str(data.get("dni")).strip(),
         nombre=str(data.get("nombre")).strip(),
@@ -142,15 +144,15 @@ def create_personnel(data: dict):
 
     db.session.add(new_person)
     db.session.commit()
-    return new_person, [] # Para consistencia en la firma del retorno (siempre una tupla con dos elementos).
+    return new_person, []
 
 
-def update_personnel(personnel_id: int, data: dict, current_user: Any = None) -> tuple[Optional[Personal], list[str], int]:
-    """Modifica datos aplicando reglas de transicion entre Fijo/Residente."""
+def update_personnel(personnel_id: int, data: dict, current_user: any = None) -> tuple[Optional[Personal], list[str], int]:
+    """Modifica datos aplicando reglas de transición entre Fijo/Residente."""
     persona, error = get_personnel_by_id(personnel_id, current_user)
 
     if error == "FORBIDDEN":
-        return None, ["No tiene permisos para modificar este integrante del personal"], 403
+        return None, ["No tiene permisos para modificar este integrante del personal."], 403
     if not persona:
         return None, ["Integrante del personal no encontrado."], 404
 
@@ -159,13 +161,12 @@ def update_personnel(personnel_id: int, data: dict, current_user: Any = None) ->
         if persona.tipo_personal and persona.tipo_personal.nombre == "Residente":
             return None, ["El Jefe de Servicio no puede modificar Residentes."], 403
 
-
     # Valido los datos enviados en el JSON
     errors = validate_personnel_data(data, is_update=True, current_id=personnel_id)
     if errors:
         return None, errors, 400
 
-    # Transicion de Tipos (Personal Fijo <-> Residente)
+    # Transición de Tipos (Personal Fijo <-> Residente)
     nuevo_tipo_id = data.get("tipo_personal_id", persona.tipo_personal_id)
     nuevo_tipo = db.session.get(TipoPersonal, nuevo_tipo_id) if nuevo_tipo_id else None
 
@@ -178,13 +179,15 @@ def update_personnel(personnel_id: int, data: dict, current_user: Any = None) ->
                 return None, ["Para Personal Fijo debe indicarse obligatoriamente el sector."], 400
             persona.sector_id = target_sector
 
-    # Actualizacion de Campos
+    # Actualización de Campos
     if "nombre" in data:
         persona.nombre = data["nombre"].strip()
     if "apellido" in data:
         persona.apellido = data["apellido"].strip()
     if "dni" in data:
         persona.dni = str(data["dni"]).strip()
+    if "tipo_menu_id" in data:
+        persona.tipo_menu_id = data["tipo_menu_id"]
 
     persona.tipo_personal_id = nuevo_tipo_id
 
@@ -192,9 +195,11 @@ def update_personnel(personnel_id: int, data: dict, current_user: Any = None) ->
 
     return persona, [], 200
 
+
 def _check_personnel_history(personnel_id: int) -> bool:
     """
-    Verifica en la BD si la persona tiene registros asociados en pedidos o entregas antes de permitir su eliminación física.
+    Verifica en la BD si la persona tiene registros asociados en detalles de pedidos 
+    o entregas antes de permitir su eliminación física.
     """
     has_pedidos = db.session.scalar(
         select(exists().where(DetallePedido.personal_id == personnel_id))
@@ -208,7 +213,8 @@ def _check_personnel_history(personnel_id: int) -> bool:
     
     return bool(has_entregas) 
 
-def delete_personnel(personnel_id: int, current_user: Any = None) -> tuple[bool, str, int]:
+
+def delete_personnel(personnel_id: int, current_user: any = None) -> tuple[bool, str, int]:
     """Aplica baja física si no tiene historial asociado, o baja lógica si posee registros,
     reutilizando get_personnel_by_id para la búsqueda y permisos de visibilidad."""
     
@@ -216,7 +222,7 @@ def delete_personnel(personnel_id: int, current_user: Any = None) -> tuple[bool,
     if error == "FORBIDDEN":
         return False, "Un Jefe de Servicio solo puede operar sobre su propio sector.", 403
     if not persona:
-        return False, "Persona no encontrada", 404
+        return False, "Persona no encontrada.", 404
 
     # Control adicional de rol específico para DELETE (Jefe de Servicio no puede dar de baja Residentes)
     if current_user and getattr(current_user, "role", "") == "Jefe de Servicio":
@@ -225,7 +231,7 @@ def delete_personnel(personnel_id: int, current_user: Any = None) -> tuple[bool,
 
     has_history = _check_personnel_history(personnel_id)
 
-    # Determino si es baja logica o física.
+    # Determino si es baja lógica o física.
     if has_history:
         persona.activo = False
         db.session.commit()
@@ -234,4 +240,3 @@ def delete_personnel(personnel_id: int, current_user: Any = None) -> tuple[bool,
         db.session.delete(persona)
         db.session.commit()
         return True, "Persona eliminada físicamente de la base de datos.", 200
-    
