@@ -10,11 +10,11 @@ from src.core.models.DetalleEntrega import DetalleEntrega
 from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
 from src.core.models.Entrega import Entrega
 from src.core.models.Personal import Personal
+from src.core.models.TipoMenu import TipoMenu # para serializar_entrega y resumen_entregas
 from src.core.services.comidas_autorizadas_service import consulta_comidas_autorizadas, serializar_persona
 
-from src.core import obtener_configuracion_sistema #para obtener el valor de elementos_por_pagina en listar_entregas
+from src.core import obtener_configuracion_sistema # para obtener el valor de elementos_por_pagina en listar_entregas
 
-from src.core.models.TipoMenu import TipoMenu #para
 
 class EntregaService:
     """Lógica de negocio y consultas a la base de datos para el módulo de Entregas."""
@@ -28,7 +28,7 @@ class EntregaService:
         )
 
     @staticmethod
-    def registrar_entrega( #para el endpoint POST /api/deliveries
+    def registrar_entrega( # para el endpoint POST /api/deliveries
         usuario_id: int,
         tipo_comida: TipoComidaEnum,
         personas_ids: List[int],
@@ -101,7 +101,7 @@ class EntregaService:
         return entrega, None, 201
 
     @staticmethod
-    def listar_entregas( #para el endpoint GET /api/deliveries
+    def listar_entregas( # para el endpoint GET /api/deliveries
         fecha=None, sector_id=None, tipo_comida=None, page: int = 1, per_page: Optional[int] = None
     ) -> Tuple[List[Entrega], int, int]:
         """
@@ -139,12 +139,12 @@ class EntregaService:
         return entregas, total, per_page
 
     @staticmethod
-    def obtener_entrega(entrega_id: int) -> Optional[Entrega]: #para el endpoint GET /api/deliveries/<id>
+    def obtener_entrega(entrega_id: int) -> Optional[Entrega]: # para el endpoint GET /api/deliveries/<id>
         """Obtiene una entrega por su ID o None si no existe."""
         return db.session.get(Entrega, entrega_id)
 
     @staticmethod
-    def resumen_entregas(fecha, tipo_comida=None, sector_id=None) -> dict: #para el endpoint GET /api/deliveries/summary
+    def resumen_entregas(fecha, tipo_comida=None, sector_id=None) -> dict: # para el endpoint GET /api/deliveries/summary
         """
         Totales de comidas autorizadas vs. entregadas de una fecha,
         discriminados por tipo de comida y tipo de menú.
@@ -209,7 +209,7 @@ class EntregaService:
         }
     
     @staticmethod
-    def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict: #para el endpoint GET /api/deliveries y GET /api/deliveries/<id>
+    def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict: # para el endpoint GET /api/deliveries y GET /api/deliveries/<id>
         """
         Convierte una entrega en un diccionario para la API.
 
