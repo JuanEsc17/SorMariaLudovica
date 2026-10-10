@@ -18,9 +18,8 @@ ROLES_PERMITIDOS = ["Jefe de Servicio"]
 
 
 def _obtener_jefe_autenticado() -> Tuple[Optional[Usuario], Optional[Tuple]]:
-    """Verifica autenticación, rol Jefe de Servicio y asignación a un sector.
-    debe retornarse directamente como respuesta HTTP.
-    """
+    #Verifica autenticación, rol Jefe de Servicio y asignación a un sector.
+    #debe retornarse directamente como respuesta HTTP.
     user = obtener_usuario_desde_peticion()
     if not user or not user.activo:
         return None, errors.unauthorized()
@@ -33,7 +32,7 @@ def _obtener_jefe_autenticado() -> Tuple[Optional[Usuario], Optional[Tuple]]:
 
 @bp.route("", methods=["GET"])
 def api_listar_pedidos():
-    """GET /api/requests - Lista los pedidos del sector del usuario autenticado."""
+    #GET /api/requests - Lista los pedidos del sector del usuario autenticado
     user, error_resp = _obtener_jefe_autenticado()
     if error_resp:
         return error_resp
@@ -49,7 +48,7 @@ def api_listar_pedidos():
 
 @bp.route("", methods=["POST"])
 def api_crear_pedido():
-    """POST /api/requests - Crea un nuevo pedido nominado para el sector."""
+    #POST /api/requests - Crea un nuevo pedido nominado para el sector.
     user, error_resp = _obtener_jefe_autenticado()
     if error_resp:
         return error_resp
@@ -74,7 +73,7 @@ def api_crear_pedido():
 
 @bp.route("/<int:request_id>", methods=["GET"])
 def api_obtener_pedido(request_id: int):
-    """GET /api/requests/<id> - Obtiene el detalle completo de un pedido."""
+    #GET /api/requests/<id> - Obtiene el detalle completo de un pedido.
     user, error_resp = _obtener_jefe_autenticado()
     if error_resp:
         return error_resp
@@ -96,7 +95,7 @@ def api_obtener_pedido(request_id: int):
 
 @bp.route("/<int:request_id>", methods=["PUT"])
 def api_modificar_pedido(request_id: int):
-    """PUT /api/requests/<id> - Modifica un pedido en estado confirmado."""
+    #PUT /api/requests/<id> - Modifica un pedido en estado confirmado.
     user, error_resp = _obtener_jefe_autenticado()
     if error_resp:
         return error_resp
@@ -125,7 +124,7 @@ def api_modificar_pedido(request_id: int):
 
 @bp.route("/<int:request_id>", methods=["DELETE"])
 def api_eliminar_pedido(request_id: int):
-    """DELETE /api/requests/<id> - Elimina un pedido en estado confirmado."""
+    #DELETE /api/requests/<id> - Elimina un pedido en estado confirmado.
     user, error_resp = _obtener_jefe_autenticado()
     if error_resp:
         return error_resp

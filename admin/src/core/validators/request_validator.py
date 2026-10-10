@@ -11,7 +11,7 @@ PERIODICIDADES_VALIDAS = {p.value for p in PeriodicidadEnum}
 
 
 def _es_entero_positivo(valor: Any) -> bool:
-    """Verifica si un valor es un entero mayor a cero."""
+    #Verifica si un valor es un entero mayor a cero
     if isinstance(valor, int) and valor > 0:
         return True
     if isinstance(valor, str) and valor.isdigit() and int(valor) > 0:
@@ -20,7 +20,7 @@ def _es_entero_positivo(valor: Any) -> bool:
 
 
 def _parsear_fecha(valor: Optional[str]) -> Tuple[Optional[date], Optional[str]]:
-    """Parsea una fecha en formato ISO (YYYY-MM-DD)."""
+    #Parsea una fecha en formato ISO (YYYY-MM-DD)
     if not valor:
         return None, "La fecha es requerida."
     try:
@@ -30,7 +30,7 @@ def _parsear_fecha(valor: Optional[str]) -> Tuple[Optional[date], Optional[str]]
 
 
 def validar_filtros_listado(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
-    """Valida los parámetros de consulta (query params) para listar pedidos."""
+    #Valida los parámetros de consulta (query params) para listar pedidos.
     filtros: Dict[str, Any] = {}
     errores: Dict[str, str] = {}
     #filtro fecha
@@ -86,7 +86,7 @@ def validar_filtros_listado(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
 
 
 def validar_creacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Valida los datos enviados en el cuerpo JSON para dar de alta un pedido."""
+    #Valida los datos enviados en el cuerpo JSON para dar de alta un pedido
     if not isinstance(data, dict):
         return {}, {"body": "El cuerpo de la solicitud debe ser un objeto JSON válido."}
 
@@ -179,7 +179,5 @@ def validar_creacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, A
 
 
 def validar_modificacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Valida los datos de entrada para modificar un pedido existente (PUT).
-    Reutiliza las reglas de validación de creación de pedidos.
-    """
+    #Valida los datos enviados en el cuerpo JSON para modificar un pedido existente
     return validar_creacion_pedido(data)

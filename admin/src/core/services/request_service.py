@@ -20,10 +20,7 @@ from src.core.models.TipoMenu import TipoMenu
 
 
 def listar_pedidos(sector_id: int, filtros: dict) -> dict:
-    """Lista los pedidos de un sector con filtros y paginación del servidor.
-        sector_id: ID del sector del Jefe de Servicio autenticado.
-        filtros: Diccionario con filtros limpios provenientes de request_validator.
-    """
+    #Lista los pedidos de un sector con filtros y paginación del servidor
     cond_detalle = []
     if "tipo_comida" in filtros:
         cond_detalle.append(DetallePedido.tipo_comida == filtros["tipo_comida"])
@@ -74,10 +71,7 @@ def listar_pedidos(sector_id: int, filtros: dict) -> dict:
 
 
 def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Optional[str], int]:
-    """Obtiene el detalle completo de un pedido perteneciente al sector del Jefe.
-        pedido_id: ID del pedido a consultar.
-        sector_id: ID del sector del Jefe de Servicio autenticado.
-    """
+    #Obtiene el detalle completo de un pedido perteneciente al sector del Jefe
     stmt = (
         select(Pedido)
         .options(
@@ -100,9 +94,8 @@ def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Opti
 
 
 def crear_pedido(
-    sector_id: int, usuario_id: int, datos: dict
-) -> Tuple[Optional[dict], Optional[str], int]:
-    """Crea un nuevo pedido de comida para un sector calculando cupos automáticamente."""
+    sector_id: int, usuario_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
+    #Crea un nuevo pedido de comida para un sector calculando cupos automáticamente.
     f_desde = datos["fecha_desde"]
     f_hasta = datos["fecha_hasta"]
     comidas_data: Dict[TipoComidaEnum, List[int]] = datos["comidas"]
@@ -173,9 +166,8 @@ def crear_pedido(
 
 
 def modificar_pedido(
-    pedido_id: int, sector_id: int, datos: dict
-) -> Tuple[Optional[dict], Optional[str], int]:
-    """Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción)"""
+    pedido_id: int, sector_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
+    #Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción)
     pedido = db.session.get(Pedido, pedido_id)
     if not pedido:
         return None, "El pedido no existe.", 404
@@ -251,7 +243,7 @@ def modificar_pedido(
 
 
 def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str], int]:
-    """Elimina un pedido únicamente si se encuentra en estado confirmado."""
+    #Elimina un pedido únicamente si se encuentra en estado confirmado.
     pedido = db.session.get(Pedido, pedido_id)
     if not pedido:
         return False, "El pedido no existe.", 404
@@ -277,7 +269,7 @@ def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str]
 
 #Funcionea auxiliares internas para la lógica de negocio de pedidos
 def _obtener_cupos_sector(sector_id: int) -> Dict[TipoComidaEnum, int]:
-    """Obtiene el límite de comensales regulares para cada comida en el sector."""
+    #Obtiene el límite de comensales regulares para cada comida en el sector
     cupos = db.session.query(Cupo).filter(Cupo.sector_id == sector_id).all()
     return {c.tipo_comida: c.cantidad for c in cupos}
 
@@ -290,7 +282,7 @@ def _generar_detalles_pedido(
     f_desde: date,
     f_hasta: date,
 ) -> None:
-    """Genera las líneas nominadas de DetallePedido calculando cupo regular/excepción."""
+    #Genera las líneas nominadas de DetallePedido calculando cupo regular/excepción.
     cupos_sector = _obtener_cupos_sector(sector_id)
     dias_total = (f_hasta - f_desde).days + 1
 
@@ -321,7 +313,7 @@ def _generar_detalles_pedido(
 
 
 def _totales_por_pedido(pedido_ids: list, cond_detalle: list) -> dict:
-    """Calcula las cantidades pedidas por pedido, tipo de comida y menú."""
+    #Calcula las cantidades pedidas por pedido, tipo de comida y menú
     if not pedido_ids:
         return {}
     stmt = (
@@ -354,7 +346,7 @@ def _totales_por_pedido(pedido_ids: list, cond_detalle: list) -> dict:
 
 
 def _totales_autorizados_pedido(pedido_id: int) -> list:
-    """Calcula las cantidades autorizadas efectivas para un pedido ya revisado."""
+    #Calcula las cantidades autorizadas efectivas para un pedido ya revisado
     stmt = (
         select(
             DetallePedido.tipo_comida,
@@ -382,7 +374,7 @@ def _totales_autorizados_pedido(pedido_id: int) -> list:
 
 
 def _serializar_pedido(pedido: Pedido, totales: list) -> dict:
-    """Serializa la información resumida de un pedido para listados."""
+    #Serializa la información resumida de un pedido para listados
     creador_nombre = (
         f"{pedido.creador.nombre} {pedido.creador.apellido}"
         if pedido.creador
@@ -403,7 +395,7 @@ def _serializar_pedido(pedido: Pedido, totales: list) -> dict:
 
 
 def _serializar_pedido_completo(pedido: Pedido) -> dict:
-    """Serializa el detalle exhaustivo del pedido, personas y cantidades autorizadas."""
+    #Serializa el detalle exhaustivo del pedido, personas y cantidades autorizadas.
     totales_pedidos = _totales_por_pedido([pedido.id], []).get(pedido.id, [])
     resumen = _serializar_pedido(pedido, totales_pedidos)
 

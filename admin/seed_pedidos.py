@@ -81,3 +81,24 @@ with app.app_context():
 
     db.session.commit()
     print(f"Listo. Login: jefe@test.com / 12345678 (sector {sector.nombre})")
+
+    rol_alim = db.session.query(Rol).filter_by(nombre="Servicio de Alimentacion").first()
+    if not rol_alim:
+        rol_alim = Rol(nombre="Servicio de Alimentacion")
+        db.session.add(rol_alim)
+        db.session.flush()
+    user_alim = db.session.query(Usuario).filter_by(email="alimentacion@test.com").first()
+    if not user_alim:
+        user_alim = Usuario(
+            email="alimentacion@test.com",
+            nombre="Licenciada",
+            apellido="Nutricion",
+            dni="33333333",
+            password=generate_password_hash("12345678"),
+            activo=True,
+            rol_id=rol_alim.id,
+            sector_id=None # Alimentación no tiene sector asignado
+        )
+        db.session.add(user_alim)
+        db.session.commit()
+        print("Usuario de Alimentacion creado: alimentacion@test.com / 12345678")
