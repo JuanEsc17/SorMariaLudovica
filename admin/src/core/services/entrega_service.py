@@ -3,6 +3,7 @@ from datetime import date
 from typing import List, Optional, Tuple
 
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
 
 from src.core.database import db
 from src.core.models.DetalleEntrega import DetalleEntrega
@@ -13,6 +14,7 @@ from src.core.services.comidas_autorizadas_service import consulta_comidas_autor
 
 from src.core import obtener_configuracion_sistema #para obtener el valor de elementos_por_pagina en listar_entregas
 
+from src.core.models.TipoMenu import TipoMenu #para
 
 class EntregaService:
     """Lógica de negocio y consultas a la base de datos para el módulo de Entregas."""
@@ -140,6 +142,71 @@ class EntregaService:
     def obtener_entrega(entrega_id: int) -> Optional[Entrega]: #para el endpoint GET /api/deliveries/<id>
         """Obtiene una entrega por su ID o None si no existe."""
         return db.session.get(Entrega, entrega_id)
+
+    @staticmethod
+    def resumen_entregas(fecha, tipo_comida=None, sector_id=None) -> dict: #para el endpoint GET /api/deliveries/summary
+        """
+        Totales de comidas autorizadas vs. entregadas de una fecha,
+        discriminados por tipo de comida y tipo de menú.
+
+        Args:
+            fecha: date de las comidas.
+            tipo_comida: TipoComidaEnum opcional; si no se envía, se incluyen las cuatro comidas.
+            sector_id: id de sector opcional.
+
+        Returns:
+            Diccionario con los totales generales y la lista `por_comida`,
+            cada una con su detalle `por_menu`.
+        """
+        consulta = (
+            consulta_comidas_autorizadas()
+            .join(TipoMenu, DetallePedido.tipo_menu_id == TipoMenu.id)
+            .filter(DetallePedido.fecha == fecha)
+        )
+        if tipo_comida:
+            consulta = consulta.filter(DetallePedido.tipo_comida == tipo_comida)
+        if sector_id:
+            consulta = consulta.filter(DetallePedido.sector_id == sector_id)
+
+        filas = (
+            consulta.with_entities(
+                DetallePedido.tipo_comida,
+                TipoMenu.id,
+                TipoMenu.nombre,
+                func.count(DetallePedido.id),
+                func.count(DetalleEntrega.id),
+            )
+            .group_by(DetallePedido.tipo_comida, TipoMenu.id, TipoMenu.nombre)
+            .order_by(DetallePedido.tipo_comida, TipoMenu.nombre)
+            .all()
+        )
+
+        # Se muestran todas las comidas pedidas aunque tengan 0 autorizadas
+        comidas = [tipo_comida] if tipo_comida else list(TipoComidaEnum)
+        por_comida = {
+            comida: {"tipo_comida": comida.value, "autorizadas": 0, "entregadas": 0, "pendientes": 0, "por_menu": []}
+            for comida in comidas
+        }
+        for comida, menu_id, menu_nombre, autorizadas, entregadas in filas:
+            grupo = por_comida[comida]
+            grupo["por_menu"].append({
+                "tipo_menu": {"id": menu_id, "nombre": menu_nombre},
+                "autorizadas": autorizadas,
+                "entregadas": entregadas,
+                "pendientes": autorizadas - entregadas,
+            })
+            grupo["autorizadas"] += autorizadas
+            grupo["entregadas"] += entregadas
+            grupo["pendientes"] += autorizadas - entregadas
+
+        total_autorizadas = sum(grupo["autorizadas"] for grupo in por_comida.values())
+        total_entregadas = sum(grupo["entregadas"] for grupo in por_comida.values())
+        return {
+            "total_autorizadas": total_autorizadas,
+            "total_entregadas": total_entregadas,
+            "total_pendientes": total_autorizadas - total_entregadas,
+            "por_comida": list(por_comida.values()),
+        }
     
     @staticmethod
     def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict: #para el endpoint GET /api/deliveries y GET /api/deliveries/<id>

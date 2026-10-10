@@ -6,7 +6,9 @@ from flask import Blueprint, current_app, g, jsonify, request
 from src.core.services.entrega_service import EntregaService
 from src.web.decorators.auth import SECTOR_COMEDOR, SERVICIO_ALIMENTACION, api_roles_requeridos
 from src.web.handlers import errors
-from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega
+from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega #de src/web/validators/deliveries.py importamos las funciones de validacion
+from src.web.validators.deliveries import  validar_filtros_resumen
+
 
 
 bp = Blueprint("deliveries", __name__)
@@ -26,7 +28,7 @@ def listar_entregas():
     fecha_por_defecto = date.today() if g.usuario.rol.nombre == SECTOR_COMEDOR else None
     filtros, paginacion, errores_validacion = validar_filtros_listado(request.args, fecha_por_defecto)
     if errores_validacion:
-        return errors.bad_request("Filtros de búsqueda inválidos.", errores_validacion)
+        return errors.bad_request(description="Filtros de búsqueda inválidos.", details=errores_validacion)
 
     entregas, total, per_page = EntregaService.listar_entregas(**filtros, **paginacion)
     pages = (total + per_page - 1) // per_page if total else 1
@@ -59,7 +61,7 @@ def registrar_entrega():
     """
     datos, errores_validacion = validar_nueva_entrega(request.get_json(silent=True))
     if errores_validacion:
-        return errors.bad_request("Datos de la entrega inválidos.", errores_validacion)
+        return errors.bad_request(description="Datos de la entrega inválidos.", details=errores_validacion)
 
     entrega, mensaje_error, status = EntregaService.registrar_entrega(
         usuario_id=g.usuario.id,
@@ -71,8 +73,8 @@ def registrar_entrega():
     if mensaje_error:
         current_app.logger.info("Entrega rechazada (%s): %s", status, mensaje_error)
         if status == 409:
-            return errors.conflict(mensaje_error)
-        return errors.bad_request(mensaje_error)
+            return errors.conflict(description=mensaje_error)
+        return errors.bad_request(description=mensaje_error)
 
     current_app.logger.info("Usuario %s registró la entrega %s", g.usuario.id, entrega.id)
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 201
@@ -93,3 +95,31 @@ def obtener_entrega(delivery_id):
         return errors.not_found()
 
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 200
+
+@bp.route("/summary", methods=["GET"]) #para el endpoint GET /api/deliveries/summary
+@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+def resumen_entregas():
+    """
+    GET /api/deliveries/summary - Totales autorizados vs. entregados.
+
+    Query params (opcionales): fecha (YYYY-MM-DD, por defecto hoy), tipo_comida, sector_id.
+
+    Respuesta:
+        - 200 con totales generales y discriminados por comida y tipo de menú.
+        - 400 si algún filtro es inválido.
+    """
+    filtros, errores_validacion = validar_filtros_resumen(request.args)
+    if errores_validacion:
+        return errors.bad_request(description="Filtros del resumen inválidos.", details=errores_validacion)
+
+    resumen = EntregaService.resumen_entregas(**filtros)
+    current_app.logger.info("Usuario %s consultó el resumen de entregas %s", g.usuario.id, filtros)
+
+    return jsonify({
+        "filtros": {
+            "fecha": filtros["fecha"].isoformat(),
+            "tipo_comida": filtros["tipo_comida"].value if "tipo_comida" in filtros else None,
+            "sector_id": filtros.get("sector_id"),
+        },
+        **resumen,
+    }), 200
