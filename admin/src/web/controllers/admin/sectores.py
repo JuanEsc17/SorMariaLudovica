@@ -7,7 +7,7 @@ from src.core.database import db
 from src.core.models.Sector import Sector
 from src.core.models.Usuario import Usuario
 from src.core.models.Rol import Rol
-from src.core.services.sector_service import actualizar_sector
+from src.core.services.sector_service import actualizar_sector, crear_sector
 
 #todo el CRUD de sectores, listado, creación, edición, eliminación
 bp = Blueprint("sectores", __name__, url_prefix="/admin/sectores")
@@ -124,4 +124,35 @@ def eliminar(id):
 @bp.get("/nuevo")
 def nuevo():
     """Muestra el formulario de creación de un nuevo sector."""
-    return render_template("sectores/nuevo.html")
+    jefes = obtener_jefes_servicio()
+    return render_template("sectores/nuevo.html", jefes=jefes)
+
+@bp.post("/nuevo")
+def crear():
+    """Procesa la creacion de un nuevo sector"""
+    nombre = request.form.get("nombre", "").strip() 
+    descripcion = request.form.get("descripcion", "").strip()
+    activo = "activo" in request.form
+    jefes_ids = [int(x) for x in request.form.getlist("jefes_ids")]
+
+    #--- Validaciones ---
+    if not nombre:
+        flash("El nombre es obligatorio", "error")
+        return redirect(url_for("sectores.nuevo"))
+    
+    existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre)).first()
+
+    if existente:
+        flash("Ya existe otro sector con ese nombre", "error")
+        return redirect(url_for("sectores.nuevo"))
+    
+    #crwacion
+    sector = crear_sector(
+        nombre=nombre,
+        descripcion=descripcion,
+        activo=activo,
+        jefes_ids=jefes_ids,
+    )
+
+    flash(f'Sector {sector.nombre} creado exitosamente', "exito")
+    return redirect(url_for("sectores.index"))

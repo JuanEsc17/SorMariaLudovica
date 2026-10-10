@@ -113,3 +113,26 @@ def actualizar_sector(sector, nombre, descripcion, activo, nuevos_jefes_ids):
 
 def obtener_sector_por_id(sector_id):
     return db.session.get(Sector, sector_id)
+
+def crear_sector(nombre, descripcion, activo=True, jefes_ids=None):
+    """
+    Crea y persiste un nuevo sector con sus jefes asignados
+    """
+    #crear el sector
+    sector = Sector(
+        nombre=nombre,
+        descripcion=descripcion,
+        activo=activo
+    )
+
+    db.session.add(sector)
+    db.session.flush() # -> esto obtiene sector.id antes del commit a la bd
+
+    if jefes_ids:
+        jefes = db.session.query(Usuario).filter(Usuario.id.in_(jefes_ids), Usuario.rol.has(Rol.nombre == "Jefe de Servicio")).all()
+        for jefe in jefes:
+            jefe.sector_id = sector.id
+    
+    db.session.commit()
+    return sector
+    
