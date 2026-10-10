@@ -6,9 +6,8 @@ from src.core.database import BaseModel
 
 
 class Rol(BaseModel):
-    """
-        Modelo para representar los roles del sistema.
-    Tipos de rol:
+    """Rol del sistema. Cada usuario tiene exactamente un rol.
+    Ids esperados al ejecutar el seed sobre una tabla vacía:
         1: Administrador
         2: Servicio de Alimentacion
         3: Sector Comedor
@@ -22,6 +21,10 @@ class Rol(BaseModel):
 
     # Relaciones
     usuarios: Mapped[List["Usuario"]] = relationship(back_populates="rol")
+    # "rol_permiso" es el NOMBRE DE LA TABLA intermedia (ver Permiso.py).
+    permisos: Mapped[List["Permiso"]] = relationship(
+        secondary="rol_permiso", back_populates="roles"
+    )
 
     @property
     def name(self) -> str:
