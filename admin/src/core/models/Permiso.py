@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, String, Table, Func
-from sqlachemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, Func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import BaseModel
 
