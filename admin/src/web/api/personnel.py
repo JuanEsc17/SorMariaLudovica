@@ -6,12 +6,12 @@ from src.core.services import personnel_services
 from src.web.handlers import errors
 from src.web.api.auth import obtener_usuario_desde_peticion
 
-bp = Blueprint('personnel', __name__, url_prefix = "/api/personnel-types")
+bp = Blueprint('personnel', __name__, url_prefix = "/api/personnel")
 
 ROLES_PERMITIDOS = ["Servicio de Alimentacion", "Jefe de Servicio", "Sector Comedor"]
 
 def _validar_usuario_autenticado():
-    """Helper i nterno para validar token y permisos básicos."""
+    """Helper interno para validar token y permisos básicos."""
     user = obtener_usuario_desde_peticion()
     if not user:
         return None, errors.unauthorized()
@@ -30,7 +30,7 @@ def get_all():
     results, total = personnel_services.list_all_personnel(filters, current_user=current_user)
 
     page = int(filters.get("page", 1))
-    per_page = min(int(filters.page("per_page", 25)), 25)
+    per_page = min(int(filters.get("per_page", 25)), 25)
 
     return jsonify({
         "items": [p.to_dict() for p in results],
@@ -40,7 +40,7 @@ def get_all():
     }), 200
 
 
-@bp.route("/<int>:personnel_id", methods=["GET"])
+@bp.route("/<int:personnel_id>", methods=["GET"])
 def get_one(personnel_id):
     """Devuelve el detalle de un integrante en específico con control de visibilidad."""
     current_user, error_response = _validar_usuario_autenticado()
