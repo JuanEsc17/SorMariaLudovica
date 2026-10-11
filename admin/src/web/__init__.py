@@ -1,10 +1,12 @@
 from flask import Flask
 from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
+from src.web.handlers.mantenimiento import register_maintenance
 from .config import config
 from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
 from src.core.database import db, create_tables
+from src.web.decorators.auth import get_current_user
 from src.web.api.auth import bp as auth_bp
 from flask_session import Session
 
@@ -22,15 +24,17 @@ def create_app(env="development", static_folder="../../static"):
         create_tables()
 
     session_ext.init_app(app)
+    register_maintenance(app)
 
     @app.route('/')
     def home():
         return render_template('home.html')
-    #borrar al implemntar el login real
-    @app.before_request
-    def usuario_demo():
-        session.setdefault("usuario", {"nombre": "Admin", "apellido": "Demo"})
 
+    @app.context_processor#los templates Jinja puedan preguntar por permisos
+    def inyectar_permisos():
+        user = get_current_user()
+        return {"tiene_permiso": (lambda p: bool(user and user.tiene_permiso(p)))}
+    
     for modulo in (auth, usuarios, sectores, personal, tipos_menu, ajustes):
         app.register_blueprint(modulo.bp)
 

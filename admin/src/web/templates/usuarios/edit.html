@@ -126,22 +126,42 @@
 
             </div>
 
-            <div class="users-form-check">
-                <input
-                    type="checkbox"
-                    name="activo"
-                    id="check_activo"
-                    {% if usuario.activo %}checked{% endif %}
-                >
+           {% if usuario.rol and usuario.rol.nombre == 'Administrador' %}
+    {# Los administradores no pueden bloquearse: se envía "true" siempre #}
+    <input type="hidden" name="activo" value="true">
 
-                <label for="check_activo">
-                    Usuario activo
-                    <span>
-                        Si está activo, podrá ingresar al sistema según sus permisos.
-                    </span>
-                </label>
-            </div>
+    <div class="users-form-check">
+        <input
+            type="checkbox"
+            id="check_activo"
+            checked
+            disabled
+        >
 
+        <label for="check_activo">
+            Usuario activo
+            <span>
+                Los usuarios con rol Administrador no pueden ser bloqueados.
+            </span>
+        </label>
+    </div>
+    {% else %}
+    <div class="users-form-check">
+        <input
+            type="checkbox"
+            name="activo"
+            id="check_activo"
+            {% if usuario.activo %}checked{% endif %}
+        >
+
+        <label for="check_activo">
+            Usuario activo
+            <span>
+                Si está activo, podrá ingresar al sistema según sus permisos.
+            </span>
+        </label>
+    </div>
+    {% endif %}
             <div class="users-form-actions">
                 <a href="{{ url_for('usuarios.index') }}" class="btn">
                     Cancelar
