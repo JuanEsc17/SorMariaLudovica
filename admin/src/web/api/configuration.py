@@ -1,27 +1,20 @@
-from flask import Blueprint, jsonify, request, session
-from src.web.handlers import errors
-from src.core.database import db
-from src.core.models.ConfiguracionSistema import ConfiguracionSistema
-from src.core.models.Usuario import Usuario
-from src.core import obtener_configuracion_sistema
+from flask import Blueprint, jsonify
+from src.core.services.ajuste_service import AjusteService
 from src.web.api.auth import obtener_usuario_desde_peticion
+from src.web.handlers import errors
 
-bp = Blueprint('configuration', __name__)
-url_prefix = "/api/configuration"
+bp = Blueprint("configuration", __name__)
 
-@bp.route('/')
+
+@bp.get("/")
 def api_config():
-    """
-    Devuelve la configuracion.
-    Respuesta: 
-        - Configuracion
+    """Devuelve los parámetros generales para las interfaces operativas.
+
+    Roles: cualquier usuario autenticado.
+    Errores: 401 si falta el token, es inválido o expiró.
     """
     user = obtener_usuario_desde_peticion()
-    if not user:
+    if not user or not user.activo:
         return errors.unauthorized()
 
-    if not user or not user.rol or user.rol.nombre != 'Administrador':
-        return errors.forbidden()
-    
-    config = obtener_configuracion_sistema()
-    return jsonify(config.to_dict())
+    return jsonify(AjusteService.todos())

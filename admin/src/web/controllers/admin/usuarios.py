@@ -4,6 +4,7 @@ from src.core.services.usuario_service import UsuarioService
 from src.core.models.Rol import Rol
 from src.core.models.Sector import Sector
 from src.web.decorators.auth import permission_required
+from src.core.services.ajuste_service import AjusteService
 from src.core.database import db
 
 # Blueprint para el módulo de usuarios dentro de la aplicación privada
@@ -36,7 +37,7 @@ def index():
     ordenar_por = request.args.get("ordenar_por", "fecha_creacion")
     sentido = request.args.get("sentido", "desc")
     pagina = request.args.get("page", 1, type=int)
-    por_pagina = 25  # Requerimiento: máximo 25 registros por página
+    por_pagina = AjusteService.items_por_pagina()  # Requerimiento: máximo 25 registros por página
 
     # Consulta mediante el servicio
     usuarios, total_registros = UsuarioService.listar_usuarios_paginados(

@@ -1,6 +1,7 @@
 from flask import Flask
 from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
+from src.web.handlers.mantenimiento import register_maintenance
 from .config import config
 from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
@@ -23,6 +24,7 @@ def create_app(env="development", static_folder="../../static"):
         create_tables()
 
     session_ext.init_app(app)
+    register_maintenance(app)
 
     @app.route('/')
     def home():

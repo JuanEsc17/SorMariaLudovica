@@ -1,4 +1,77 @@
 {% extends "layout.html" %}
-{% block titulo %}Ajustes{% endblock %}
-{% block titulo_pagina %}Gestión de ajustes{% endblock %}
-{% block contenido %}<section class="panel">.....</section>{% endblock %}
+
+{% block titulo %}Ajustes del sistema{% endblock %}
+
+{% block titulo_pagina %}Ajustes del sistema{% endblock %}
+
+{% block contenido %}
+<div class="users-page users-form-page">
+
+    <p class="users-description">
+        Configuración general que afecta a todo el sistema.
+    </p>
+
+    <!-- Preferencias de visualización -->
+    <section class="panel users-section">
+        <div class="users-section__header">
+            <h2>Preferencias de visualización</h2>
+            <p>Personalizá cómo se muestran los listados del sistema.</p>
+        </div>
+
+        <form method="POST" action="{{ url_for('ajustes.actualizar_preferencias') }}" class="users-form">
+            <div class="users-form-grid">
+                <label class="users-field">
+                    Elementos por página *
+                    <input type="number" name="items_por_pagina" value="{{ items }}"
+                           min="1" max="{{ max_items }}" required>
+                    <span class="users-field-help">
+                        Entre 1 y {{ max_items }}. Se aplica a todos los listados.
+                    </span>
+                </label>
+            </div>
+
+            {% if tiene_permiso('setting_update') %}
+            <div class="users-form-actions">
+                <button type="submit" class="btn btn--primary">Guardar preferencias</button>
+            </div>
+            {% endif %}
+        </form>
+    </section>
+
+    <!-- Modo mantenimiento -->
+    <section class="panel users-section">
+        <div class="users-section__header">
+            <h2>Modo mantenimiento</h2>
+            <p>Restringe temporalmente el acceso al sistema para realizar tareas de mantenimiento.</p>
+        </div>
+
+        <form method="POST" action="{{ url_for('ajustes.actualizar_mantenimiento') }}" class="users-form">
+            <div class="users-form-check">
+                <input type="checkbox" name="mantenimiento_activo" id="check_mantenimiento"
+                       {% if mantenimiento %}checked{% endif %}>
+                <label for="check_mantenimiento">
+                    Activar modo mantenimiento
+                    <span>Si está activo, solo los administradores podrán usar el sistema.</span>
+                </label>
+            </div>
+
+            <div class="users-form-grid">
+                <label class="users-field">
+                    Mensaje para los usuarios *
+                    <textarea name="mensaje_mantenimiento" rows="3" maxlength="255" required>{{ mensaje }}</textarea>
+                    <span class="users-field-help">
+                        Se muestra mientras el mantenimiento esté activo.
+                    </span>
+                </label>
+            </div>
+
+            {% if tiene_permiso('setting_update') %}
+            <div class="users-form-actions">
+                <button type="submit" class="btn btn--primary">Guardar mantenimiento</button>
+            </div>
+            {% endif %}
+        </form>
+    </section>
+
+</div>
+{% endblock %}

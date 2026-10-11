@@ -4,7 +4,7 @@ from datetime import date
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services.entrega_service import EntregaService
-from src.web.decorators.auth import SECTOR_COMEDOR, SERVICIO_ALIMENTACION, api_roles_requeridos
+from src.web.decorators.auth2 import SECTOR_COMEDOR, SERVICIO_ALIMENTACION, api_roles_requeridos
 from src.web.handlers import errors
 from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega #de src/web/validators/deliveries.py importamos las funciones de validacion
 from src.web.validators.deliveries import  validar_filtros_resumen

@@ -4,8 +4,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.core.models.Pedido import EstadoPedidoEnum
+from src.core.services.ajuste_service import AjusteService
 
-MAX_PER_PAGE = 25
 COMIDAS_VALIDAS = {c.value for c in TipoComidaEnum}
 
 
@@ -75,18 +75,17 @@ def validar_filtros_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, s
             filtros["estado"] = EstadoPedidoEnum(estado_lower)
         else:
             errores["estado"] = f"Valores válidos: {[e.value for e in EstadoPedidoEnum]}."
-
-    for campo, default in (("page", 1), ("per_page", MAX_PER_PAGE)):
-        valor = args.get(campo)
+        #se valida segun la configuracion general
+        valor = args.get("page")
         if valor is None:
-            filtros[campo] = default
+            filtros["page"] = 1
         elif _es_entero_positivo(valor):
-            filtros[campo] = int(valor)
+            filtros["page"] = int(valor)
         else:
-            errores[campo] = "Debe ser un entero positivo."
+            errores["page"] = "Debe ser un entero positivo."
 
-    if "per_page" in filtros:
-        filtros["per_page"] = min(filtros["per_page"], MAX_PER_PAGE)
+        # El tamaño de página lo define el ajuste del sistema, no el cliente
+        filtros["per_page"] = AjusteService.items_por_pagina()
 
     return filtros, errores
 
