@@ -1,10 +1,19 @@
 """Autenticación y autorización basada en permisos (modulo_accion)."""
 from functools import wraps
 
-from flask import abort, flash, g, redirect, session, url_for
+from flask import abort, current_app, flash, g, redirect, request, session, url_for
 
 from src.core.database import db
 from src.core.models.Usuario import Usuario
+from src.web.api.auth import obtener_usuario_desde_peticion
+from src.web.handlers import errors
+
+# Roles de usuario
+
+ADMINISTRADOR = "Administrador"
+SERVICIO_ALIMENTACION = "Servicio de Alimentacion"
+SECTOR_COMEDOR = "Sector Comedor"
+JEFE_SERVICIO = "Jefe de Servicio"
 
 
 def get_current_user() -> Usuario | None:
@@ -46,3 +55,31 @@ def permission_required(permiso: str):
             return f(*args, **kwargs)
         return wrapper
     return decorator
+
+def api_permiso_requerido(permiso: str):
+    """
+    Protege un endpoint de la API exigiendo token válido y el permiso indicado.
+
+    Primero verifica la autenticación (401) y recién después el permiso (403),
+    antes de evaluar cualquier regla de negocio del endpoint.
+    El usuario autenticado queda disponible en `g.usuario`.
+
+    Args:
+        permiso: nombre del permiso con el patrón modulo_accion.
+    """
+    def decorador(funcion):
+        @wraps(funcion)
+        def envoltorio(*args, **kwargs):
+            usuario = obtener_usuario_desde_peticion()
+            if not usuario or not usuario.activo:
+                current_app.logger.warning("Acceso no autenticado a %s", request.path)
+                return errors.unauthorized()
+
+            if not usuario.tiene_permiso(permiso):
+                current_app.logger.warning("Usuario %s sin permiso %s", usuario.id, permiso)
+                return errors.forbidden()
+
+            g.usuario = usuario
+            return funcion(*args, **kwargs)
+        return envoltorio
+    return decorador

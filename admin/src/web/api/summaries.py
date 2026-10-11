@@ -2,7 +2,8 @@
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import resumen_service
-from src.web.decorators.auth import JEFE_SERVICIO, SERVICIO_ALIMENTACION, api_roles_requeridos
+from src.web.decorators.auth import JEFE_SERVICIO, api_permiso_requerido
+
 from src.web.handlers import errors
 from src.web.validators.summaries import validar_filtros_resumen
 
@@ -18,7 +19,7 @@ def _filtros_respuesta(filtros):
 
 
 @bp.route("/requests", methods=["GET"])
-@api_roles_requeridos(SERVICIO_ALIMENTACION, JEFE_SERVICIO)
+@api_permiso_requerido("summary_request")
 def resumen_pedidos(): # para el endpoint GET /api/summaries/requests
     """
     GET /api/summaries/requests - Totales de comidas pedidas.
@@ -53,7 +54,7 @@ def resumen_pedidos(): # para el endpoint GET /api/summaries/requests
     }), 200
 
 @bp.route("/authorizations", methods=["GET"])
-@api_roles_requeridos(SERVICIO_ALIMENTACION)
+@api_permiso_requerido("summary_authorization")
 def resumen_autorizaciones(): # para el endpoint GET /api/summaries/authorizations
     """
     GET /api/summaries/authorizations - Totales pedidos vs. autorizados.
@@ -92,7 +93,7 @@ def resumen_autorizaciones(): # para el endpoint GET /api/summaries/authorizatio
 
 
 @bp.route("/deliveries", methods=["GET"])
-@api_roles_requeridos(SERVICIO_ALIMENTACION)
+@api_permiso_requerido("summary_delivery")
 def resumen_entregas(): # para el endpoint GET /api/summaries/deliveries
     """
     GET /api/summaries/deliveries - Totales autorizados vs. entregados.

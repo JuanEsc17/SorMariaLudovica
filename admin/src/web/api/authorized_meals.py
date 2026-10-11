@@ -2,11 +2,7 @@
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import comidas_autorizadas_service as service
-from src.web.decorators.auth2 import (
-    SECTOR_COMEDOR,
-    SERVICIO_ALIMENTACION,
-    api_roles_requeridos,
-)
+from src.web.decorators.auth import api_permiso_requerido # de src/web/decorators/auth.py importamos la funcion api_permiso_requerido para proteger los endpoints de la API
 from src.web.handlers import errors
 from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
 
@@ -14,7 +10,7 @@ bp = Blueprint("authorized_meals", __name__)
 
 
 @bp.route("/", strict_slashes=False)
-@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+@api_permiso_requerido("authorized_meal_index")
 def listar_comidas_autorizadas():
     """
     GET /api/authorized-meals - Consulta comidas autorizadas.
@@ -53,7 +49,7 @@ def listar_comidas_autorizadas():
 
 
 @bp.route("/<int:person_id>")
-@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+@api_permiso_requerido("authorized_meal_show")
 def comidas_autorizadas_persona(person_id):
     """
     GET /api/authorized-meals/<person_id> - Comidas autorizadas de una persona.

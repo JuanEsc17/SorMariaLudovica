@@ -4,7 +4,7 @@ from datetime import date
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services.entrega_service import EntregaService
-from src.web.decorators.auth2 import SECTOR_COMEDOR, SERVICIO_ALIMENTACION, api_roles_requeridos
+from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido # de src/web/decorators/auth.py importamos la funcion api_permiso_requerido para proteger los endpoints de la API
 from src.web.handlers import errors
 from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega, validar_filtros_resumen #de src/web/validators/deliveries.py importamos las funciones de validacion y serializacion de entregas
 
@@ -13,7 +13,7 @@ bp = Blueprint("deliveries", __name__)
 
 
 @bp.route("/", methods=["GET"], strict_slashes=False) # para el endpoint GET /api/deliveries
-@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+@api_permiso_requerido("delivery_index")
 def listar_entregas():
     """
     GET /api/deliveries - Lista entregas registradas.
@@ -40,7 +40,7 @@ def listar_entregas():
     }), 200
 
 @bp.route("/", methods=["POST"], strict_slashes=False) # para el endpoint POST /api/deliveries
-@api_roles_requeridos(SECTOR_COMEDOR)
+@api_permiso_requerido("delivery_new")
 def registrar_entrega():
     """
     POST /api/deliveries - Registra la entrega de una comida a una o varias personas.
@@ -78,7 +78,7 @@ def registrar_entrega():
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 201
 
 @bp.route("/<int:delivery_id>", methods=["GET"]) # para el endpoint GET /api/deliveries/<id>
-@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+@api_permiso_requerido("delivery_show")
 def obtener_entrega(delivery_id):
     """
     GET /api/deliveries/<delivery_id> - Detalle completo de una entrega.
@@ -94,7 +94,7 @@ def obtener_entrega(delivery_id):
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 200
 
 @bp.route("/summary", methods=["GET"]) # para el endpoint GET /api/deliveries/summary
-@api_roles_requeridos(SECTOR_COMEDOR, SERVICIO_ALIMENTACION)
+@api_permiso_requerido("delivery_summary")
 def resumen_entregas():
     """
     GET /api/deliveries/summary - Totales autorizados vs. entregados.
