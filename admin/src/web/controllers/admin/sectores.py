@@ -7,6 +7,7 @@ from src.core.database import db
 from src.core.models.Sector import Sector
 from src.core.models.Usuario import Usuario
 from src.core.models.Rol import Rol
+from src.web.decorators.auth import permission_required
 from src.core.services.sector_service import actualizar_sector, crear_sector
 
 #todo el CRUD de sectores, listado, creación, edición, eliminación
@@ -14,6 +15,7 @@ bp = Blueprint("sectores", __name__, url_prefix="/admin/sectores")
 
 
 @bp.get("/")
+@permission_required("sector_index")
 def index():
     """Muestra el listado de sectores."""
     #1. Leer parámetros de la URL
@@ -57,6 +59,7 @@ def index():
     )
 
 @bp.get("/<int:id>/editar")
+@permission_required("sector_index")
 def editar(id):
     """Muestra el formulario de edición de un sector."""
     sector = db.session.get(Sector, id)
@@ -77,6 +80,7 @@ def editar(id):
 
 
 @bp.post("/<int:id>/editar")
+@permission_required("sector_update")
 def actualizar(id):
     """Procesa la actualización de un sector."""
     sector = db.session.get(Sector, id)
@@ -111,6 +115,7 @@ def actualizar(id):
 
 
 @bp.post("/<int:id>/eliminar")
+@permission_required("sector_destroy")
 def eliminar(id):
     """Elimina o desactiva un sector si tiene dependencias."""
     exito, mensaje = eliminar_o_desactivar_sector(id)
@@ -122,12 +127,14 @@ def eliminar(id):
 
 
 @bp.get("/nuevo")
+@permission_required("sector_new")
 def nuevo():
     """Muestra el formulario de creación de un nuevo sector."""
     jefes = obtener_jefes_servicio()
     return render_template("sectores/nuevo.html", jefes=jefes)
 
 @bp.post("/nuevo")
+@permission_required("sector_new")
 def crear():
     """Procesa la creacion de un nuevo sector"""
     nombre = request.form.get("nombre", "").strip() 

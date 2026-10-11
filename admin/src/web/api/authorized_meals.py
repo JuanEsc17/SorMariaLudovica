@@ -2,7 +2,7 @@
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import comidas_autorizadas_service as service
-from src.web.decorators.auth import (
+from src.web.decorators.auth2 import (
     SECTOR_COMEDOR,
     SERVICIO_ALIMENTACION,
     api_roles_requeridos,

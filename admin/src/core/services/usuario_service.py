@@ -167,7 +167,10 @@ class UsuarioService:
         rol = db.session.get(Rol, rol_id)
         if not rol:
             return None, "El rol especificado no es válido."
-
+        # Regla: los Administradores no pueden ser bloqueados/desactivados
+        if rol.nombre == "Administrador" and not activo:
+            return None, "Los usuarios con rol Administrador no pueden ser bloqueados."
+        
         # Reglas de Negocio para Asignación de Sectores
         if rol.nombre == "Jefe de Servicio":
             if not sector_id:

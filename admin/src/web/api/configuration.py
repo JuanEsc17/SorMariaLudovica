@@ -1,22 +1,16 @@
-from flask import Blueprint, jsonify, request, session
-from src.web.handlers import errors
-from src.core.database import db
-from src.core.models.ConfiguracionSistema import ConfiguracionSistema
-from src.core.models.Usuario import Usuario
-from src.core import obtener_configuracion_sistema
-from src.web.api.auth import obtener_usuario_desde_peticion
+from flask import Blueprint, jsonify
+from src.core.services.ajuste_service import AjusteService
 from src.web.decorators.auth import api_permiso_requerido
 
-bp = Blueprint('configuration', __name__)
-url_prefix = "/api/configuration"
+bp = Blueprint("configuration", __name__)
 
-@bp.route('/')
+
+@bp.get("/")
 @api_permiso_requerido("configuration_show")
 def api_config():
+    """Devuelve los parámetros generales para las interfaces operativas.
+
+    Roles: cualquier usuario autenticado con permiso configuration_show.
+    Errores: 401 si falta el token, 403 si no tiene permiso.
     """
-    Devuelve la configuracion.
-    Respuesta: 
-        - Configuracion
-    """
-    config = obtener_configuracion_sistema()
-    return jsonify(config.to_dict())
+    return jsonify(AjusteService.todos())

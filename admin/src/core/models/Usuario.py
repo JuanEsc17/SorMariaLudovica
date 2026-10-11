@@ -1,14 +1,12 @@
 from datetime import datetime
-from typing import Optional, List
-from sqlalchemy import String, Boolean, DateTime, ForeignKey, func
+from typing import Optional
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import BaseModel
 
 
 class Usuario(BaseModel):
-    """Modelo para representar a los usuarios del sistema."""
-
     __tablename__ = "usuarios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -36,6 +34,15 @@ class Usuario(BaseModel):
     # Relaciones
     rol: Mapped["Rol"] = relationship(back_populates="usuarios")
     sector: Mapped[Optional["Sector"]] = relationship(back_populates="usuarios")
+
+    def tiene_permiso(self, nombre: str) -> bool:
+        """Indica si el rol del usuario incluye el permiso indicado."""
+        return any(p.nombre == nombre for p in self.rol.permisos)
+
+    @property
+    def es_administrador(self) -> bool:
+        """True si el usuario tiene rol Administrador."""
+        return self.rol.nombre == "Administrador"
 
     # Compatibilidad con código previo en inglés
     @property
