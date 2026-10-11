@@ -5,13 +5,13 @@ from src.core.models.Sector import Sector
 from src.core.models.Usuario import Usuario
 from src.web.api.auth import obtener_usuario_desde_peticion
 from src.core import obtener_sectores
+from src.web.decorators.auth import api_permiso_requerido
 
 bp = Blueprint('sectors', __name__)
 url_prefix = "/api/sectors"
 
-ROLES_PERMITIDOS = ["Servicio de Alimentacion", "Sector Comedor"]
-
 @bp.route('/')
+@api_permiso_requerido("sector_index")
 def api_sectors():
     """
     Devuelve todos los sectores
@@ -20,12 +20,6 @@ def api_sectors():
     Respuesta:
         - Lista de sectores
     """
-    user = obtener_usuario_desde_peticion()
-    if not user:
-        return errors.unauthorized(None)
-    if user.rol.nombre not in ROLES_PERMITIDOS:
-        return errors.forbidden(None)
-
     status_param = request.args.get('status')
 
     sectores = obtener_sectores()
@@ -39,6 +33,7 @@ def api_sectors():
         return jsonify(sectores)
 
 @bp.route('/<int:id>')
+@api_permiso_requerido("sector_show")
 def api_sectors_id(id):
     """
     Devuelve el sector con el id proporcionado
@@ -47,12 +42,6 @@ def api_sectors_id(id):
     Respuesta:
         - Sector
     """
-    user = obtener_usuario_desde_peticion()
-    if not user:
-        return errors.unauthorized(None)
-    if user.rol.nombre not in ROLES_PERMITIDOS:
-        return errors.forbidden(None)
-
     sector = obtener_sectores(id)
     if not sector:
         return errors.not_found(None)
