@@ -2,7 +2,7 @@
 from datetime import date
 
 from src.web.validators.authorized_meals import validar_fecha
-from src.web.validators.deliveries import _entero_positivo, _filtros_comunes
+from src.web.validators.deliveries import entero_positivo, filtros_comunes
 
 AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu"]
 MAX_DIAS_RANGO = 366
@@ -42,11 +42,11 @@ def validar_filtros_resumen(args):
             filtros["fecha_desde"] = desde
             filtros["fecha_hasta"] = hasta
 
-    _filtros_comunes(args, filtros, errores)  # sector_id y tipo_comida
+    filtros_comunes(args, filtros, errores)  # sector_id y tipo_comida
 
     tipo_menu_id = (args.get("tipo_menu_id") or "").strip()
     if tipo_menu_id:
-        valor = _entero_positivo(tipo_menu_id)
+        valor = entero_positivo(tipo_menu_id)
         if valor:
             filtros["tipo_menu_id"] = valor
         else:

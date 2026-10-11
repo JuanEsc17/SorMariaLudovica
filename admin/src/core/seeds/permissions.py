@@ -28,6 +28,16 @@ def seed_permissions():
         "user_update",
         "user_destroy",
         "user_show",
+        # Comidas autorizadas, entregas y resúmenes
+        "authorized_meal_index",
+        "authorized_meal_show",
+        "delivery_index",
+        "delivery_show",
+        "delivery_new",
+        "delivery_summary",
+        "summary_request",
+        "summary_authorization",
+        "summary_delivery",
     ]
 
     permisos_map = {}
@@ -70,6 +80,15 @@ def seed_permissions():
             permisos_map["personnel_new"],
             permisos_map["personnel_update"],
             permisos_map["personnel_destroy"],
+            # Comidas autorizadas, entregas y resúmenes
+            permisos_map["authorized_meal_index"],
+            permisos_map["authorized_meal_show"],
+            permisos_map["delivery_index"],
+            permisos_map["delivery_show"],
+            permisos_map["delivery_summary"],
+            permisos_map["summary_request"],
+            permisos_map["summary_authorization"],
+            permisos_map["summary_delivery"]
         ],
         "Sector Comedor": [
             permisos_map["sector_index"],
@@ -79,6 +98,13 @@ def seed_permissions():
             permisos_map["personnel_type_index"],
             permisos_map["personnel_index"],
             permisos_map["personnel_show"],
+            # Comidas autorizadas, entregas y resúmenes
+            permisos_map["authorized_meal_index"],
+            permisos_map["authorized_meal_show"],
+            permisos_map["delivery_index"],
+            permisos_map["delivery_show"],
+            permisos_map["delivery_new"],
+            permisos_map["delivery_summary"],
         ],
         # Jefe de Servicio NO tiene acceso a los sectores generales (/api/sectors -> 403)
         "Jefe de Servicio": [
@@ -90,6 +116,8 @@ def seed_permissions():
             permisos_map["personnel_new"],
             permisos_map["personnel_update"],
             permisos_map["personnel_destroy"],
+            # resúmenes
+            permisos_map["summary_request"],
         ],
     }
 

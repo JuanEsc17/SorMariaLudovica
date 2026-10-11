@@ -7,7 +7,7 @@ from src.web.validators.authorized_meals import TIPOS_COMIDA, validar_fecha
 MAX_POR_PAGINA = 25
 
 
-def _entero_positivo(valor):
+def entero_positivo(valor):
     """Devuelve el valor como int si es un entero positivo; si no, None."""
     if isinstance(valor, bool):
         return None
@@ -31,7 +31,7 @@ def _mensaje_tipo_comida():
     return f"Tipo de comida inválido. Valores permitidos: {', '.join(TIPOS_COMIDA)}."
 
 
-def _filtros_comunes(args, filtros, errores):
+def filtros_comunes(args, filtros, errores):
     """Valida los filtros opcionales sector_id y tipo_comida de un query string."""
     sector_id = (args.get("sector_id") or "").strip()
     if sector_id:

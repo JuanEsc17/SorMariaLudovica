@@ -22,21 +22,6 @@ ROLES = [
 MODULOS = ["user", "sector", "personal", "menu_tipo", "personal_tipo", "setting"]
 ACCIONES = ["index", "show", "new", "update", "destroy"]
 EXTRAS = ["user_block", "personal_import"]
-# Permisos de la API para los roles operativos.
-PERMISOS_API = {
-    "Sector Comedor": [
-        "authorized_meal_index", "authorized_meal_show",
-        "delivery_index", "delivery_show", "delivery_new", "delivery_summary",
-    ],
-    "Servicio de Alimentacion": [
-        "authorized_meal_index", "authorized_meal_show",
-        "delivery_index", "delivery_show", "delivery_summary",
-        "summary_request", "summary_authorization", "summary_delivery",
-    ],
-    "Jefe de Servicio": [
-        "summary_request",
-    ],
-}
 
 
 def nombres_permisos() -> list[str]:
@@ -57,31 +42,26 @@ def seed_roles(session: Session) -> dict[str, Rol]:
     return roles
 
 
-def seed_permisos(session: Session) -> dict[str, Permiso]:
-    """Crea los permisos que falten y los devuelve indexados por nombre."""
-    nombres = set(nombres_permisos())
-    for lista in PERMISOS_API.values():
-        nombres.update(lista)
-
-    permisos = {}
-    for nombre in sorted(nombres):
+def seed_permisos(session: Session) -> list[Permiso]:
+    """Crea los permisos que falten y devuelve la lista completa."""
+    permisos = []
+    for nombre in nombres_permisos():
         permiso = session.scalar(select(Permiso).where(Permiso.nombre == nombre))
         if permiso is None:
             permiso = Permiso(nombre=nombre)
             session.add(permiso)
-        permisos[nombre] = permiso
+        permisos.append(permiso)
     session.flush()
     return permisos
 
 
-def seed_asignaciones(roles: dict[str, Rol], permisos: dict[str, Permiso]) -> None:
-    """Asigna los permisos de cada rol.
+def seed_asignaciones(roles: dict[str, Rol], permisos: list[Permiso]) -> None:
+    """El Administrador recibe todos los permisos de la app privada.
 
     Se asigna la lista completa (no append) para que sea idempotente.
+    Los permisos de los roles operativos se definen en la etapa de la API.
     """
-    roles["Administrador"].permisos = [permisos[n] for n in nombres_permisos()]
-    for rol, lista in PERMISOS_API.items():
-        roles[rol].permisos = [permisos[n] for n in lista]
+    roles["Administrador"].permisos = list(permisos)
 
 
 def seed_admin(session: Session, rol_admin: Rol) -> Usuario | None:
@@ -123,12 +103,3 @@ def run_seed(session: Session) -> None:
     seed_asignaciones(roles, permisos)
     seed_admin(session, roles["Administrador"])
     session.commit()
-
-if __name__ == "__main__":
-    from src.web import create_app
-    from src.core.database import db
-
-    app = create_app()
-    with app.app_context():
-        run_seed(db.session)
-        print(">>> Roles y permisos cargados.")
