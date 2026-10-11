@@ -70,6 +70,12 @@ class Usuario(BaseModel):
     def role(self):
         return self.rol
 
+    def tiene_permiso(self, nombre_permiso: str) -> bool:
+        """Verifica si el usuario tiene asignado un permiso específico a través de su rol."""
+        if not self.activo or not self.rol:
+            return False
+        return any(p.name == nombre_permiso for p in self.rol.permisos)
+
     def __repr__(self) -> str:
         return (
             f"<Usuario id={self.id} email={self.email!r} "

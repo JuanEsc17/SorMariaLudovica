@@ -11,6 +11,26 @@ SERVICIO_ALIMENTACION = "Servicio de Alimentacion"
 SECTOR_COMEDOR = "Sector Comedor"
 JEFE_SERVICIO = "Jefe de Servicio"
 
+def api_permiso_requerido(nombre_permiso: str):
+    """
+    Verifica que la petición esté autenticada (401) y que el usuario
+    posea el permiso especificado a través de su rol (403).
+    """
+    def decorador(funcion):
+        @wraps(funcion)
+        def envoltorio(*args, **kwargs):
+            usuario = obtener_usuario_desde_peticion()
+            if not usuario or not usuario.activo:
+                return errors.unauthorized()
+
+            if not usuario.tiene_permiso(nombre_permiso):
+                return errors.forbidden()
+
+            g.usuario = usuario
+            return funcion(*args, **kwargs)
+        return envoltorio
+    return decorador
+
 
 def api_roles_requeridos(*roles):
     """

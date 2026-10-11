@@ -23,6 +23,14 @@ class Rol(BaseModel):
     # Relaciones
     usuarios: Mapped[List["Usuario"]] = relationship(back_populates="rol")
 
+    # Dentro de la clase Rol:
+    permisos: Mapped[List["Permiso"]] = relationship(
+        "Permiso",
+        secondary="role_permission",
+        back_populates="roles"
+    )
+
+
     @property
     def name(self) -> str:
         return self.nombre
