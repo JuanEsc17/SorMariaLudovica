@@ -59,7 +59,7 @@ def index():
     )
 
 @bp.get("/<int:id>/editar")
-@permission_required("sector_index")
+@permission_required("sector_update")
 def editar(id):
     """Muestra el formulario de edición de un sector."""
     sector = db.session.get(Sector, id)

@@ -96,7 +96,7 @@ def actualizar_sector(sector, nombre, descripcion, activo, nuevos_jefes_ids):
 
     #Reasignacion de Jefes de Servicio:
     #1. A los jefes que ya estaban en este sector pero fueron desmarcados, les quito el sector:
-    for u in sector.usuarios:
+    for u in list(sector.usuarios):
         if u.id not in nuevos_jefes_ids:
             u.sector_id = None
     
