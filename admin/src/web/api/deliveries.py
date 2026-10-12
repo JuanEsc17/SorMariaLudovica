@@ -4,10 +4,10 @@ from datetime import date
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services.entrega_service import EntregaService
-# de src/web/decorators/auth.py importamos la funcion api_permiso_requerido para proteger los endpoints de la API
+# para proteger los endpoints de la API
 from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido 
 from src.web.handlers import errors
-# de src/web/validators/deliveries.py importamos las funciones de validacion y serializacion de entregas
+# de validacion y serializacion de entregas
 from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega, validar_filtros_resumen 
 
 bp = Blueprint("deliveries", __name__)
