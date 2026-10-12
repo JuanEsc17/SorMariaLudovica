@@ -1,0 +1,210 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Editar usuario{% endblock %}
+
+{% block titulo_pagina %}Editar usuario{% endblock %}
+
+{% block acciones %}
+<a href="{{ url_for('usuarios.index') }}" class="btn">
+    ← Volver al listado
+</a>
+{% endblock %}
+
+{% block contenido %}
+<div class="users-page users-form-page">
+
+    <p class="users-description">
+        Actualizá los datos, el rol, el sector o el estado de acceso del usuario.
+    </p>
+
+    <section class="panel users-form-panel">
+
+        <div class="users-section__header">
+            <h2>Datos del usuario</h2>
+            <p>Revisá los cambios antes de guardarlos.</p>
+        </div>
+
+        <form
+            method="POST"
+            action="{{ url_for('usuarios.edit', id_usuario=usuario.id) }}"
+            class="users-form"
+        >
+
+            <div class="users-form-grid">
+
+                <label class="users-field">
+                    Nombre *
+                    <input
+                        type="text"
+                        name="nombre"
+                        value="{{ usuario.nombre or '' }}"
+                        autocomplete="given-name"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Apellido *
+                    <input
+                        type="text"
+                        name="apellido"
+                        value="{{ usuario.apellido or '' }}"
+                        autocomplete="family-name"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Correo electrónico *
+                    <input
+                        type="email"
+                        name="email"
+                        value="{{ usuario.email or '' }}"
+                        autocomplete="email"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    DNI *
+                    <input
+                        type="text"
+                        name="dni"
+                        value="{{ usuario.dni or '' }}"
+                        inputmode="numeric"
+                        required
+                    >
+                </label>
+
+                <label class="users-field">
+                    Nueva contraseña
+                    <input
+                        type="password"
+                        name="password"
+                        autocomplete="new-password"
+                    >
+                    <span class="users-field-help">
+                        Dejá este campo vacío para conservar la contraseña actual.
+                    </span>
+                </label>
+
+                <label class="users-field">
+                    Rol *
+                    <select name="rol_id" id="select_rol" required>
+                        <option value="">Seleccioná un rol</option>
+
+                        {% for rol in roles %}
+                            <option
+                                value="{{ rol.id }}"
+                                {% if usuario.rol_id == rol.id %}selected{% endif %}
+                            >
+                                {{ rol.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <label class="users-field">
+                    Sector
+                    <select name="sector_id" id="select_sector">
+                        <option value="">Sin sector asignado</option>
+
+                        {% for sector in sectores %}
+                            <option
+                                value="{{ sector.id }}"
+                                {% if usuario.sector_id == sector.id %}selected{% endif %}
+                            >
+                                {{ sector.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+
+                    <span class="users-field-help" id="sector_help">
+                        Es obligatorio para el rol Jefe de Servicio.
+                    </span>
+                </label>
+
+            </div>
+
+           {% if usuario.rol and usuario.rol.nombre == 'Administrador' %}
+    {# Los administradores no pueden bloquearse: se envía "true" siempre #}
+    <input type="hidden" name="activo" value="true">
+
+    <div class="users-form-check">
+        <input
+            type="checkbox"
+            id="check_activo"
+            checked
+            disabled
+        >
+
+        <label for="check_activo">
+            Usuario activo
+            <span>
+                Los usuarios con rol Administrador no pueden ser bloqueados.
+            </span>
+        </label>
+    </div>
+    {% else %}
+    <div class="users-form-check">
+        <input
+            type="checkbox"
+            name="activo"
+            id="check_activo"
+            {% if usuario.activo %}checked{% endif %}
+        >
+
+        <label for="check_activo">
+            Usuario activo
+            <span>
+                Si está activo, podrá ingresar al sistema según sus permisos.
+            </span>
+        </label>
+    </div>
+    {% endif %}
+            <div class="users-form-actions">
+                <a href="{{ url_for('usuarios.index') }}" class="btn">
+                    Cancelar
+                </a>
+
+                <button type="submit" class="btn btn--primary">
+                    Guardar cambios
+                </button>
+            </div>
+
+        </form>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const rolSelect = document.getElementById("select_rol");
+        const sectorSelect = document.getElementById("select_sector");
+        const sectorHelp = document.getElementById("sector_help");
+
+        function actualizarSector() {
+            const rolSeleccionado =
+                rolSelect.options[rolSelect.selectedIndex];
+
+            const esJefe =
+                rolSeleccionado &&
+                rolSeleccionado.text.trim() === "Jefe de Servicio";
+
+            sectorSelect.required = esJefe;
+
+            sectorHelp.textContent = esJefe
+                ? "Obligatorio para el rol Jefe de Servicio."
+                : "Los demás roles no requieren un sector asignado.";
+
+            if (!esJefe) {
+                sectorSelect.value = "";
+            }
+        }
+
+        rolSelect.addEventListener("change", actualizarSector);
+        actualizarSector();
+    });
+</script>
+{% endblock %}

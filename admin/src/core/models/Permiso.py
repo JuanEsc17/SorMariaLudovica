@@ -1,27 +1,42 @@
 from datetime import datetime
-
-from sqlalchemy import Column, DateTime, ForeignKey, String, Table, Func
-from sqlachemy.orm import Mapped, mapped_column, relationship
-
+from typing import List
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.core.database import BaseModel
 
-
-role_permission = Table(
-    'role_permission',
+rol_permiso = Table(
+    "rol_permiso",
     BaseModel.metadata,
-    Column('role_id', ForeignKey('roles.id'), primary_key=True),
-    Column('permission_id', ForeignKey('permissions.id'), primary_key=True)
+    Column("rol_id", ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "permiso_id", ForeignKey("permisos.id", ondelete="CASCADE"), primary_key=True
+    ),
 )
 
+
 class Permiso(BaseModel):
-    __tablename__ = 'permiso'
-    
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(50), unique=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    role: Mapped[list['Role']] = relationship(
-        "Role",
-        secondary=role_permission,
-        back_populates="permisos"
+    __tablename__ = "permisos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    fecha_creacion: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now()
     )
+    fecha_modificacion: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )
+
+    roles: Mapped[List["Rol"]] = relationship(
+        secondary=rol_permiso, back_populates="permisos"
+    )
+
+    @property
+    def name(self) -> str:
+        return self.nombre
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.nombre = value
+
+    def __repr__(self) -> str:
+        return f"<Permiso id={self.id} nombre={self.nombre!r}>"

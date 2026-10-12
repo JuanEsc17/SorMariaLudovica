@@ -1,0 +1,302 @@
+"""Lógica de negocio y reglas de autorización de pedidos de comidas."""
+import logging
+from collections import defaultdict
+from typing import Dict, List, Optional, Tuple
+
+from sqlalchemy import exists, func, select
+from sqlalchemy.orm import joinedload
+
+from src.core.database import db
+from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum
+from src.core.models.Pedido import EstadoPedidoEnum, Pedido
+from src.core.models.TipoMenu import TipoMenu
+from src.core.services.ajuste_service import AjusteService
+
+logger = logging.getLogger(__name__)
+
+
+def listar_autorizaciones(filtros: dict) -> dict:
+    """Lista pedidos pendientes o autorizados para el Servicio de Alimentación."""
+    cond_detalle = []
+    if "tipo_comida" in filtros:
+        cond_detalle.append(DetallePedido.tipo_comida == filtros["tipo_comida"])
+    if "tipo_menu_id" in filtros:
+        cond_detalle.append(DetallePedido.tipo_menu_id == filtros["tipo_menu_id"])
+
+    base_conds = []
+    if "sector_id" in filtros:
+        base_conds.append(Pedido.sector_id == filtros["sector_id"])
+    if "estado" in filtros:
+        base_conds.append(Pedido.estado == filtros["estado"])
+    if "fecha_desde" in filtros:
+        base_conds.append(Pedido.fecha_hasta >= filtros["fecha_desde"])
+    if "fecha_hasta" in filtros:
+        base_conds.append(Pedido.fecha_desde <= filtros["fecha_hasta"])
+    if cond_detalle:
+        base_conds.append(
+            exists().where(DetallePedido.pedido_id == Pedido.id, *cond_detalle)
+        )
+
+    # 1. Total de registros para paginación
+    count_stmt = select(func.count(Pedido.id)).where(*base_conds)
+    total = db.session.scalar(count_stmt) or 0
+
+    # 2. El tamaño de página lo define el ajuste del sistema, no el cliente
+    page = filtros.get("page", 1)
+    per_page = AjusteService.items_por_pagina()
+
+    # 3. Pedidos ordenados cronológicamente
+    stmt = (
+        select(Pedido)
+        .options(
+            joinedload(Pedido.sector),
+            joinedload(Pedido.creador),
+            joinedload(Pedido.autorizador),
+        )
+        .where(*base_conds)
+        .order_by(Pedido.fecha_creacion.desc(), Pedido.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+    )
+    items = db.session.execute(stmt).scalars().all()
+
+    totales_dict = _obtener_totales_pedidos_y_autorizados([p.id for p in items], cond_detalle)
+    pages = (total + per_page - 1) // per_page if total > 0 else 1
+
+    return {
+        "items": [
+            _serializar_resumen_autorizacion(
+                p, totales_dict.get(p.id, {"pedidos": [], "autorizados": []})
+            )
+            for p in items
+        ],
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+    }
+
+
+def obtener_pedido_para_autorizar(pedido_id: int) -> Tuple[Optional[dict], Optional[str], int]:
+    """Obtiene el detalle completo de un pedido para su revisión y autorización."""
+    stmt = (
+        select(Pedido)
+        .options(
+            joinedload(Pedido.sector),
+            joinedload(Pedido.creador),
+            joinedload(Pedido.autorizador),
+            joinedload(Pedido.detalles).joinedload(DetallePedido.personal),
+            joinedload(Pedido.detalles).joinedload(DetallePedido.tipo_menu),
+        )
+        .where(Pedido.id == pedido_id)
+    )
+    pedido = db.session.execute(stmt).unique().scalars().first()
+
+    if not pedido:
+        return None, "El pedido solicitado no existe.", 404
+
+    return _serializar_detalle_autorizacion(pedido), None, 200
+
+
+def autorizar_pedido(
+    pedido_id: int, usuario_id: int, decisiones: Dict[int, bool]
+) -> Tuple[Optional[dict], Optional[str], int]:
+    """Autoriza nominadamente un pedido indicando las decisiones por comensal y comida."""
+    pedido = db.session.get(Pedido, pedido_id)
+    if not pedido:
+        return None, "El pedido no existe.", 404
+
+    # Regla: solo pueden autorizarse pedidos en estado 'confirmado'
+    if pedido.estado != EstadoPedidoEnum.confirmado:
+        return (
+            None,
+            f"El pedido ya fue procesado previamente y se encuentra en estado '{pedido.estado.value}'.",
+            409,
+        )
+
+    # Regla: solo pueden autorizarse solicitudes que formen parte del pedido original
+    ids_del_pedido = {d.id for d in pedido.detalles}
+    detalles_ajenos = sorted(d_id for d_id in decisiones if d_id not in ids_del_pedido)
+    if detalles_ajenos:
+        return (
+            None,
+            f"Las siguientes solicitudes no pertenecen a este pedido: {detalles_ajenos}",
+            400,
+        )
+
+    try:
+        ahora = func.now()
+        d: DetallePedido
+        for d in pedido.detalles:
+            if d.id in decisiones:
+                d.estado_autorizacion = (
+                    EstadoAutorizacionEnum.autorizada
+                    if decisiones[d.id]
+                    else EstadoAutorizacionEnum.no_autorizada
+                )
+                d.usuario_autorizador_id = usuario_id
+                d.fecha_autorizacion = ahora
+
+        pedido.estado = EstadoPedidoEnum.autorizado
+        pedido.usuario_autorizador_id = usuario_id
+        pedido.fecha_autorizacion = ahora
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Error al autorizar el pedido %s (usuario %s)", pedido_id, usuario_id)
+        return None, "No se pudo guardar la autorización. Intente nuevamente.", 500
+
+    logger.info("Pedido %s autorizado por el usuario %s", pedido_id, usuario_id)
+    return _serializar_detalle_autorizacion(pedido), None, 200
+
+
+def rechazar_pedido(
+    pedido_id: int, usuario_id: int, motivo: Optional[str] = None
+) -> Tuple[Optional[dict], Optional[str], int]:
+    """Rechaza completamente un pedido impidiendo su posterior entrega en el comedor."""
+    pedido = db.session.get(Pedido, pedido_id)
+    if not pedido:
+        return None, "El pedido no existe.", 404
+
+    # Regla: 409 si ya estaba autorizado o rechazado
+    if pedido.estado == EstadoPedidoEnum.autorizado:
+        return None, "No se puede rechazar un pedido que ya se encuentra autorizado.", 409
+    if pedido.estado == EstadoPedidoEnum.rechazado:
+        return None, "El pedido ya se encuentra rechazado.", 409
+
+    try:
+        ahora = func.now()
+        pedido.estado = EstadoPedidoEnum.rechazado
+        pedido.motivo_rechazo = motivo
+        pedido.usuario_autorizador_id = usuario_id
+        pedido.fecha_autorizacion = ahora
+
+        # Todos los detalles pendientes se marcan como no autorizados
+        d: DetallePedido
+        for d in pedido.detalles:
+            if d.estado_autorizacion == EstadoAutorizacionEnum.pendiente:
+                d.estado_autorizacion = EstadoAutorizacionEnum.no_autorizada
+                d.usuario_autorizador_id = usuario_id
+                d.fecha_autorizacion = ahora
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Error al rechazar el pedido %s (usuario %s)", pedido_id, usuario_id)
+        return None, "No se pudo registrar el rechazo. Intente nuevamente.", 500
+
+    logger.info("Pedido %s rechazado por el usuario %s", pedido_id, usuario_id)
+    return _serializar_detalle_autorizacion(pedido), None, 200
+
+
+# FUNCIONES AUXILIARES PRIVADAS
+
+
+def _obtener_totales_pedidos_y_autorizados(pedido_ids: List[int], cond_detalle: list) -> dict:
+    """Calcula cantidades pedidas y autorizadas agrupadas por pedido, comida y menú."""
+    if not pedido_ids:
+        return {}
+
+    stmt = (
+        select(
+            DetallePedido.pedido_id,
+            DetallePedido.tipo_comida,
+            TipoMenu.id,
+            TipoMenu.nombre,
+            func.count(DetallePedido.id).label("total_pedido"),
+            func.count(DetallePedido.id)
+            .filter(DetallePedido.estado_autorizacion == EstadoAutorizacionEnum.autorizada)
+            .label("total_autorizado"),
+        )
+        .join(TipoMenu, TipoMenu.id == DetallePedido.tipo_menu_id)
+        .where(DetallePedido.pedido_id.in_(pedido_ids), *cond_detalle)
+        .group_by(
+            DetallePedido.pedido_id,
+            DetallePedido.tipo_comida,
+            TipoMenu.id,
+            TipoMenu.nombre,
+        )
+        .order_by(DetallePedido.pedido_id, DetallePedido.tipo_comida, TipoMenu.id)
+    )
+
+    resultado = defaultdict(lambda: {"pedidos": [], "autorizados": []})
+    for p_id, comida, menu_id, menu_nom, cant_pedida, cant_autorizada in db.session.execute(stmt):
+        resultado[p_id]["pedidos"].append({
+            "tipo_comida": comida.value,
+            "tipo_menu_id": menu_id,
+            "tipo_menu": menu_nom,
+            "cantidad": cant_pedida,
+        })
+        if cant_autorizada > 0:
+            resultado[p_id]["autorizados"].append({
+                "tipo_comida": comida.value,
+                "tipo_menu_id": menu_id,
+                "tipo_menu": menu_nom,
+                "cantidad": cant_autorizada,
+            })
+
+    return resultado
+
+
+def _serializar_resumen_autorizacion(pedido: Pedido, totales: dict) -> dict:
+    """Serializa la vista resumida de un pedido para la bandeja de autorizaciones."""
+    creador_nombre = (
+        f"{pedido.creador.nombre} {pedido.creador.apellido}"
+        if pedido.creador
+        else "Desconocido"
+    )
+    autorizador_nombre = (
+        f"{pedido.autorizador.nombre} {pedido.autorizador.apellido}"
+        if pedido.autorizador
+        else None
+    )
+
+    return {
+        "id": pedido.id,
+        "sector_id": pedido.sector_id,
+        "sector": pedido.sector.nombre if pedido.sector else None,
+        "periodicidad": pedido.periodicidad.value,
+        "fecha_desde": pedido.fecha_desde.isoformat(),
+        "fecha_hasta": pedido.fecha_hasta.isoformat(),
+        "estado": pedido.estado.value,
+        "motivo_rechazo": pedido.motivo_rechazo,
+        "creado_por": creador_nombre,
+        "autorizado_por": autorizador_nombre,
+        "fecha_creacion": pedido.fecha_creacion.isoformat() if pedido.fecha_creacion else None,
+        "fecha_autorizacion": pedido.fecha_autorizacion.isoformat() if pedido.fecha_autorizacion else None,
+        "totales_pedidos": totales["pedidos"],
+        "totales_autorizados": totales["autorizados"],
+    }
+
+
+def _serializar_detalle_autorizacion(pedido: Pedido) -> dict:
+    """Serializa el detalle exhaustivo del pedido para revisión nominada."""
+    totales_dict = _obtener_totales_pedidos_y_autorizados([pedido.id], []).get(
+        pedido.id, {"pedidos": [], "autorizados": []}
+    )
+    resumen = _serializar_resumen_autorizacion(pedido, totales_dict)
+
+    detalles_personas = []
+    d: DetallePedido
+    for d in sorted(pedido.detalles, key=lambda x: (x.fecha, x.tipo_comida.value)):
+        persona_rel = d.personal
+        tipo_pers = persona_rel.tipo_personal.nombre if (persona_rel and persona_rel.tipo_personal) else None
+
+        detalles_personas.append({
+            "id": d.id,
+            "personal_id": d.personal_id,
+            "nombre": persona_rel.nombre if persona_rel else "",
+            "apellido": persona_rel.apellido if persona_rel else "",
+            "dni": persona_rel.dni if persona_rel else "",
+            "tipo_personal": tipo_pers,
+            "fecha": d.fecha.isoformat(),
+            "tipo_comida": d.tipo_comida.value,
+            "tipo_menu_id": d.tipo_menu_id,
+            "tipo_menu": d.tipo_menu.nombre if d.tipo_menu else None,
+            "condicion": d.condicion.value,
+            "estado_autorizacion": d.estado_autorizacion.value,
+            "usuario_autorizador_id": d.usuario_autorizador_id,
+            "fecha_autorizacion": d.fecha_autorizacion.isoformat() if d.fecha_autorizacion else None,
+        })
+
+    resumen["detalles"] = detalles_personas
+    return resumen
