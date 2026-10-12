@@ -9,9 +9,15 @@ from src.core.seeds.permissions import seed_permissions
 from src.core.seeds.sectors import seed_sectors
 from src.core.seeds.users import seed_users
 from src.core.seeds.config import seed_config
+from src.core.seeds.catalogos import seed_catalogos
+
+from src.core.seeds.comidas_autorizadas import seed_comidas_autorizadas
 
 
-def run_seed():
+
+
+def run_seed(con_demo=False):
+    """Carga los datos iniciales; con `con_demo` agrega datos de prueba."""
     app = create_app()
     with app.app_context():
         print("=========================================")
@@ -24,11 +30,18 @@ def run_seed():
         # 2. Sectores (necesarios para asociar a los Jefes de Servicio)
         seed_sectors()
 
-        # 3. Usuarios
+        # 3. Tipos de menú y de personal
+        seed_catalogos()
+
+        # 4. Usuarios
         seed_users()
 
-        # 4. Parámetros del sistema
+        # 5. Parámetros del sistema
         seed_config()
+
+        # 6. Datos de prueba (solo con --demo)
+        if con_demo:
+            seed_comidas_autorizadas()
 
         print("=========================================")
         print("  SEED COMPLETADO CON ÉXITO             ")
@@ -36,4 +49,4 @@ def run_seed():
 
 
 if __name__ == "__main__":
-    run_seed()
+    run_seed(con_demo="--demo" in sys.argv)
