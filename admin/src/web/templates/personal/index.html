@@ -1,4 +1,189 @@
 {% extends "layout.html" %}
+
 {% block titulo %}Personal{% endblock %}
+
 {% block titulo_pagina %}Gestión de personal{% endblock %}
-{% block contenido %}<section class="panel">.....</section>{% endblock %}
+
+{% block acciones %}
+<a href="{{ url_for('personal.nuevo') }}" class="btn btn--primary">
+    + Nuevo Personal
+</a>
+{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+
+    <!-- ===================================================
+        1. FORMULARIO DE FILTROS Y BÚSQUEDA
+        =================================================== -->
+    <form method="get" action="{{ url_for('personal.index') }}" class="filters">
+
+        <!-- Filtro: DNI, Nombre o Apellido -->
+        <label>
+            Búsqueda (DNI / Nombre)
+            <input type="text" name="q" value="{{ filtros.q }}" placeholder="DNI o nombre...">
+        </label>
+
+        <!-- Filtro: Sector -->
+        <label>
+            Sector
+            <select name="sector_id">
+                <option value="">Todos los sectores</option>
+                {% for sector in sectores %}
+                <option value="{{ sector.id }}" {% if filtros.sector_id|string == sector.id|string %}selected{% endif %}>
+                    {{ sector.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <!-- Filtro: Tipo de Personal -->
+        <label>
+            Tipo de Personal
+            <select name="tipo_personal_id">
+                <option value="">Todos los tipos</option>
+                {% for tipo in tipos_personal %}
+                <option value="{{ tipo.id }}" {% if filtros.tipo_personal_id|string == tipo.id|string %}selected{% endif %}>
+                    {{ tipo.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <!-- Filtro: Estado -->
+        <label>
+            Estado
+            <select name="estado">
+                <option value="todos" {% if filtros.estado=='todos' %}selected{% endif %}>Todos</option>
+                <option value="activo" {% if filtros.estado=='activo' or not filtros.estado %}selected{% endif %}>Activo</option>
+                <option value="inactivo" {% if filtros.estado=='inactivo' %}selected{% endif %}>Inactivo</option>
+            </select>
+        </label>
+
+        <!-- Conservamos el ordenamiento actual al filtrar -->
+        <input type="hidden" name="order_by" value="{{ filtros.order_by }}">
+        <input type="hidden" name="order_dir" value="{{ filtros.order_dir }}">
+
+        <!-- Botones de acción del filtro -->
+        <div style="display: flex; gap: .5rem; align-items: flex-end;">
+            <button type="submit" class="btn btn--primary">Filtrar</button>
+            <a href="{{ url_for('personal.index') }}" class="btn">Limpiar</a>
+        </div>
+
+    </form>
+
+    <!-- ===================================================
+        2. TABLA DE PERSONAL
+        =================================================== -->
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>DNI</th>
+                    
+                    <!-- Encabezado con Orden por Apellido y Nombre -->
+                    <th>
+                        {% set dir_nyA = 'desc' if (filtros.order_by == 'apellido' and filtros.order_dir == 'asc') else 'asc' %}
+                        <a href="{{ url_for('personal.index', page=paginacion.pagina, q=filtros.q, sector_id=filtros.sector_id, tipo_personal_id=filtros.tipo_personal_id, estado=filtros.estado, order_by='apellido', order_dir=dir_nyA) }}">
+                            Apellido y Nombre
+                            {% if filtros.order_by == 'apellido' %}
+                            {{ '▲' if filtros.order_dir == 'asc' else '▼' }}
+                            {% endif %}
+                        </a>
+                    </th>
+
+                    <th>Tipo</th>
+                    <th>Sector</th>
+                    <th>Menú</th>
+                    <th>Estado</th>
+
+                    <!-- Encabezado con Orden por Fecha de Creación -->
+                    <th>
+                        {% set dir_fecha = 'desc' if (filtros.order_by == 'fecha_creacion' and filtros.order_dir == 'asc') else 'asc' %}
+                        <a href="{{ url_for('personal.index', page=paginacion.pagina, q=filtros.q, sector_id=filtros.sector_id, tipo_personal_id=filtros.tipo_personal_id, estado=filtros.estado, order_by='fecha_creacion', order_dir=dir_fecha) }}">
+                            Fecha de Creación
+                            {% if filtros.order_by == 'fecha_creacion' %}
+                            {{ '▲' if filtros.order_dir == 'asc' else '▼' }}
+                            {% endif %}
+                        </a>
+                    </th>
+
+                    <th style="text-align: right;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in personal %}
+                <tr>
+                    <td><strong>{{ p.dni }}</strong></td>
+                    <td>{{ p.apellido }}, {{ p.nombre }}</td>
+                    <td>{{ p.tipo_personal.nombre if p.tipo_personal else '-' }}</td>
+                    <td>{{ p.sector.nombre if p.sector else 'Sin sector (Residente)' }}</td>
+                    <td>{{ p.tipo_menu.nombre if p.tipo_menu else '-' }}</td>
+                    <td>
+                        {% if p.activo %}
+                        <span class="badge badge--ok">Activo</span>
+                        {% else %}
+                        <span class="badge badge--danger">Inactivo</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ p.fecha_creacion.strftime('%d/%m/%Y %H:%M') if p.fecha_creacion else '-' }}
+                    </td>
+                    <td style="text-align: right;">
+                        <div style="display: inline-flex; gap: .35rem;">
+                            <a href="{{ url_for('personal.editar', id=p.id) }}" class="btn"
+                                style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem;">
+                                Editar
+                            </a>
+
+                            <form method="post" action="{{ url_for('personal.eliminar', id=p.id) }}"
+                                style="display: inline;"
+                                onsubmit="return confirm('¿Seguro que desea dar de baja o eliminar a esta persona?');">
+                                <button type="submit" class="btn btn--danger"
+                                    style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem;">
+                                    Eliminar
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" style="text-align: center; padding: 2rem; color: var(--muted);">
+                        No se encontraron registros de personal con los filtros aplicados.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ===================================================
+        3. CONTROLES DE PAGINACIÓN
+        =================================================== -->
+    {% if paginacion.total_paginas > 1 %}
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; flex-wrap: wrap; gap: 1rem;">
+        <span style="font-size: .9rem; color: var(--muted);">
+            Mostrando {{ personal | length }} de {{ paginacion.total_items }} registros (Página {{ paginacion.pagina }} de {{ paginacion.total_paginas }})
+        </span>
+
+        <div style="display: flex; gap: .4rem;">
+            {% if paginacion.tiene_ant %}
+            <a href="{{ url_for('personal.index', page=paginacion.pagina - 1, q=filtros.q, sector_id=filtros.sector_id, tipo_personal_id=filtros.tipo_personal_id, estado=filtros.estado, order_by=filtros.order_by, order_dir=filtros.order_dir) }}"
+                class="btn">
+                &laquo; Anterior
+            </a>
+            {% endif %}
+
+            {% if paginacion.tiene_sig %}
+            <a href="{{ url_for('personal.index', page=paginacion.pagina + 1, q=filtros.q, sector_id=filtros.sector_id, tipo_personal_id=filtros.tipo_personal_id, estado=filtros.estado, order_by=filtros.order_by, order_dir=filtros.order_dir) }}"
+                class="btn">
+                Siguiente &raquo;
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</section>
+{% endblock %}

@@ -1,10 +1,7 @@
 from flask import Blueprint, jsonify, request
-from src.core.models.TipoPersonal import TipoPersonal
-from src.core.models.Usuario import Usuario
-from src.core.models.Personal import Personal
-from src.core.services import personnel_services
-from src.web.handlers import errors
-from src.web.api.auth import obtener_usuario_desde_peticion
+from ...core.services import personnel_services
+from ...web.handlers import errors
+from ...web.api.auth import obtener_usuario_desde_peticion
 
 bp = Blueprint('personnel', __name__, url_prefix = "/api/personnel")
 
