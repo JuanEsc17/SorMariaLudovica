@@ -35,7 +35,7 @@ def filtros_comunes(args, filtros, errores):
     """Valida los filtros opcionales sector_id y tipo_comida de un query string."""
     sector_id = (args.get("sector_id") or "").strip()
     if sector_id:
-        valor = _entero_positivo(sector_id)
+        valor = entero_positivo(sector_id)
         if valor:
             filtros["sector_id"] = valor
         else:
@@ -77,7 +77,7 @@ def validar_nueva_entrega(datos):
     else:
         errores["tipo_comida"] = _mensaje_tipo_comida()
 
-    responsable_id = _entero_positivo(datos.get("responsable_id"))
+    responsable_id = entero_positivo(datos.get("responsable_id"))
     if responsable_id:
         limpios["responsable_id"] = responsable_id
     else:
@@ -87,7 +87,7 @@ def validar_nueva_entrega(datos):
     if not isinstance(personas, list) or not personas:
         errores["personas"] = "Debe enviar una lista con al menos una persona (ids de personal)."
     else:
-        ids = [_entero_positivo(p) for p in personas]
+        ids = [entero_positivo(p) for p in personas]
         if None in ids:
             errores["personas"] = "Cada persona debe ser un id entero positivo."
         elif len(set(ids)) != len(ids):
@@ -118,17 +118,17 @@ def validar_filtros_listado(args, fecha_por_defecto=None):
     elif fecha:
         filtros["fecha"] = fecha
 
-    _filtros_comunes(args, filtros, errores)
+    filtros_comunes(args, filtros, errores)
 
     paginacion = {}
     pagina = (args.get("page") or "1").strip()
-    paginacion["page"] = _entero_positivo(pagina)
+    paginacion["page"] = entero_positivo(pagina)
     if not paginacion["page"]:
         errores["page"] = "La página debe ser un número entero positivo."
 
     por_pagina = (args.get("per_page") or "").strip()
     if por_pagina:
-        valor = _entero_positivo(por_pagina)
+        valor = entero_positivo(por_pagina)
         if valor and valor <= MAX_POR_PAGINA:
             paginacion["per_page"] = valor
         else:
@@ -155,5 +155,5 @@ def validar_filtros_resumen(args):
     else:
         filtros["fecha"] = fecha
 
-    _filtros_comunes(args, filtros, errores)
+    filtros_comunes(args, filtros, errores)
     return filtros, errores

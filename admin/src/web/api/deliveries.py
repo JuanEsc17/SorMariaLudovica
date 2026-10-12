@@ -5,10 +5,10 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services.entrega_service import EntregaService
 # para proteger los endpoints de la API
-from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido 
+from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido
 from src.web.handlers import errors
 # de validacion y serializacion de entregas
-from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega, validar_filtros_resumen 
+from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega, validar_filtros_resumen
 
 bp = Blueprint("deliveries", __name__)
 

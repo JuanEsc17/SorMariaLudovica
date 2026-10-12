@@ -207,7 +207,7 @@ class EntregaService:
             "total_pendientes": total_autorizadas - total_entregadas,
             "por_comida": list(por_comida.values()),
         }
-    
+
     @staticmethod
     def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict:
         """

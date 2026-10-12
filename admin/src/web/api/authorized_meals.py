@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from src.core.services import comidas_autorizadas_service as service
 # de src/web/decorators/auth.py importamos la funcion api_permiso_requerido para proteger los endpoints de la API
 from src.web.handlers import errors
-from src.web.decorators.auth import api_permiso_requerido 
+from src.web.decorators.auth import api_permiso_requerido
 from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
 
 bp = Blueprint("authorized_meals", __name__)
