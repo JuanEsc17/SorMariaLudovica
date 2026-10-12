@@ -42,7 +42,7 @@ def seed_permissions():
 
     permisos_map = {}
     for nombre in permisos_nombres:
-        permiso = db.session.query(Permiso).filter_by(name=nombre).first()
+        permiso = db.session.query(Permiso).filter_by(nombre=nombre).first()
         if not permiso:
             permiso = Permiso(name=nombre)
             db.session.add(permiso)
