@@ -2,7 +2,7 @@
 from typing import Optional, Tuple
 from werkzeug.security import check_password_hash
 from src.core.database import db
-from src.core.models.Usuario import Usuario  # Usando la clase con el nombre exacto de tu modelo
+from src.core.models.Usuario import Usuario 
 
 class AuthService:
     """Lógica de negocio para la autenticación de usuarios."""
