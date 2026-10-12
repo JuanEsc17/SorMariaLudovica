@@ -22,6 +22,8 @@ def create_app(env="development", static_folder="../../static"):
     db.init_app(app)
     with app.app_context():
         create_tables()
+        from src.core.seeds.permissions import seed_permissions
+        seed_permissions()
 
     session_ext.init_app(app)
     register_maintenance(app)
