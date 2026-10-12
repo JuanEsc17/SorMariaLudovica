@@ -10,7 +10,7 @@ bp = Blueprint("ajustes", __name__, url_prefix="/admin/ajustes")
 @bp.get("/")
 @permission_required("setting_index")
 def index():
-    #Muestra el formulario con los ajustes actuales
+    """Muestra el formulario con los ajustes actuales"""
     return render_template(
         "ajustes/index.html",
         items=AjusteService.items_por_pagina(),

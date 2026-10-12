@@ -91,3 +91,9 @@ class CupoService:
 
         db.session.commit()
         return cupo, None
+
+    @staticmethod
+    def cupos_por_sector(sector_id: int) -> dict:
+        """Devuelve {tipo_comida: cantidad} con el cupo regular de cada comida del sector."""
+        cupos = db.session.query(Cupo).filter(Cupo.sector_id == sector_id).all()
+        return {c.tipo_comida: c.cantidad for c in cupos}

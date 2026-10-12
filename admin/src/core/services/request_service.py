@@ -1,26 +1,24 @@
 """Lógica de negocio y reglas del dominio para pedidos de comidas (requests)."""
+import logging 
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import  Dict, List, Optional, Tuple
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import joinedload
 
 from src.core.database import db
-from src.core.models.Cupo import Cupo
-from src.core.models.DetallePedido import (
-    CondicionEnum,
-    DetallePedido,
-    EstadoAutorizacionEnum,
-    TipoComidaEnum,
-)
-from src.core.models.Pedido import EstadoPedidoEnum, Pedido, PeriodicidadEnum
+from src.core.models.DetallePedido import (CondicionEnum,DetallePedido,EstadoAutorizacionEnum,TipoComidaEnum)
+from src.core.models.Pedido import EstadoPedidoEnum, Pedido
 from src.core.models.Personal import Personal
 from src.core.models.TipoMenu import TipoMenu
-
+from src.core.models.Sector import Sector
+from src.core.services.ajuste_service import AjusteService
+from src.core.services.cupo_service import CupoService
+logger = logging.getLogger(__name__)
 
 def listar_pedidos(sector_id: int, filtros: dict) -> dict:
-    #Lista los pedidos de un sector con filtros y paginación del servidor
+    """Lista los pedidos de un sector con filtros y paginación del servidor"""
     cond_detalle = []
     if "tipo_comida" in filtros:
         cond_detalle.append(DetallePedido.tipo_comida == filtros["tipo_comida"])
@@ -40,13 +38,13 @@ def listar_pedidos(sector_id: int, filtros: dict) -> dict:
             exists().where(DetallePedido.pedido_id == Pedido.id, *cond_detalle)
         )
 
-    # 1. Total de registros para paginación (SQLAlchemy 2.0)
+    # 1. Total de registros para paginación 
     count_stmt = select(func.count(Pedido.id)).where(*base_conds)
     total = db.session.scalar(count_stmt) or 0
 
     # 2. Paginación de registros
     page = filtros.get("page", 1)
-    per_page = filtros.get("per_page", 25)
+    per_page = AjusteService.items_por_pagina()
 
     stmt = (
         select(Pedido)
@@ -71,7 +69,7 @@ def listar_pedidos(sector_id: int, filtros: dict) -> dict:
 
 
 def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Optional[str], int]:
-    #Obtiene el detalle completo de un pedido perteneciente al sector del Jefe
+    """Obtiene el detalle completo de un pedido perteneciente al sector del Jefe"""
     stmt = (
         select(Pedido)
         .options(
@@ -95,52 +93,23 @@ def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Opti
 
 def crear_pedido(
     sector_id: int, usuario_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
-    #Crea un nuevo pedido de comida para un sector calculando cupos automáticamente.
+    """Crea un nuevo pedido de comida para un sector calculando cupos automáticamente."""
     f_desde = datos["fecha_desde"]
     f_hasta = datos["fecha_hasta"]
     comidas_data: Dict[TipoComidaEnum, List[int]] = datos["comidas"]
 
+    #Validar que el sector este activo
+    sector = db.session.get(Sector, sector_id)
+    if sector is None or not sector.activo:
+        return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409
     # 1. Regla de conflicto: No debe existir otro pedido para el mismo sector en las mismas fechas
-    conflicto_stmt = select(Pedido.id).where(
-        Pedido.sector_id == sector_id,
-        Pedido.fecha_desde <= f_hasta,
-        Pedido.fecha_hasta >= f_desde,
-    )
-    if db.session.execute(conflicto_stmt).first():
-        return (
-            None,
-            "Ya existe un pedido registrado para este sector que coincide con las fechas indicadas.",
-            409,
-        )
+    if _hay_conflicto_fechas(sector_id, f_desde, f_hasta):
+        return None, "Ya existe un pedido para este sector que coincide con las fechas indicadas.", 409
 
     # 2. Validar las personas a incluir en el pedido
-    todas_personas_ids = set()
-    for p_ids in comidas_data.values():
-        todas_personas_ids.update(p_ids)
-
-    personas_stmt = (
-        select(Personal)
-        .options(joinedload(Personal.tipo_personal))
-        .where(Personal.id.in_(todas_personas_ids))
-    )
-    personas_dict = {p.id: p for p in db.session.execute(personas_stmt).scalars().all()}
-
-    # Verificar que existan y cumplan las reglas de asignación y estado
-    for p_id in todas_personas_ids:
-        persona = personas_dict.get(p_id)
-        if not persona:
-            return None, f"La persona con ID {p_id} no existe en el sistema.", 400
-        if not persona.activo:
-            return None, f"La persona {persona.nombre} {persona.apellido} está inactiva y no puede recibir comidas.", 400
-
-        # Regla: Personal Fijo debe coincidir con el sector del Jefe de Servicio
-        es_residente = persona.tipo_personal and persona.tipo_personal.nombre.strip().lower() == "residente"
-        if not es_residente and persona.sector_id != sector_id:
-            return (
-                None,
-                f"La persona {persona.nombre} {persona.apellido} no pertenece a su sector.",
-                400,
-            )
+    personas_dict, error, status = _validar_personas(comidas_data, sector_id)
+    if error:
+        return None, error, status
 
     # 3. Crear cabecera del Pedido
     nuevo_pedido = Pedido(
@@ -151,23 +120,23 @@ def crear_pedido(
         fecha_hasta=f_hasta,
         estado=EstadoPedidoEnum.confirmado,
     )
-    db.session.add(nuevo_pedido)
-    db.session.flush()
-
     # 4. Generar detalles de comida día por día aplicando cupos vigentes
     try:
+        db.session.add(nuevo_pedido)
+        db.session.flush()
         _generar_detalles_pedido(nuevo_pedido, comidas_data, personas_dict, sector_id, f_desde, f_hasta)
         db.session.commit()
-    except Exception as e:
+    except Exception :
         db.session.rollback()
-        return None, f"Error al registrar las líneas del pedido: {str(e)}", 400
+        logger.exception("Error al crear el pedido (sector %s)", sector_id)
+        return None, "No se pudo registrar el pedido. Intente nuevamente.", 500
 
     return _serializar_pedido_completo(nuevo_pedido), None, 201
 
 
 def modificar_pedido(
     pedido_id: int, sector_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
-    #Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción)
+    """Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción)"""
     pedido = db.session.get(Pedido, pedido_id)
     if not pedido:
         return None, "El pedido no existe.", 404
@@ -188,62 +157,35 @@ def modificar_pedido(
     comidas_data = datos["comidas"]
 
     # Validar que si cambiaron las fechas no colisione con otro pedido del sector
-    conflicto_stmt = select(Pedido.id).where(
-        Pedido.sector_id == sector_id,
-        Pedido.id != pedido_id,
-        Pedido.fecha_desde <= f_hasta,
-        Pedido.fecha_hasta >= f_desde,
-    )
-    if db.session.execute(conflicto_stmt).first():
-        return (
-            None,
-            "El nuevo rango de fechas entra en conflicto con otro pedido existente del sector.",
-            409,
-        )
+    if _hay_conflicto_fechas(sector_id, f_desde, f_hasta, excluir_id=pedido_id):
+        return None, "El nuevo rango de fechas entra en conflicto con otro pedido del sector.", 409
 
     # Validar personas para recalcular cupos y condiciones (Regular/Excepció)
-    todas_personas_ids = set()
-    for p_ids in comidas_data.values():
-        todas_personas_ids.update(p_ids)
-
-    personas_stmt = (
-        select(Personal)
-        .options(joinedload(Personal.tipo_personal))
-        .where(Personal.id.in_(todas_personas_ids))
-    )
-    personas_dict = {p.id: p for p in db.session.execute(personas_stmt).scalars().all()}
-
-    for p_id in todas_personas_ids:
-        persona = personas_dict.get(p_id)
-        if not persona:
-            return None, f"La persona con ID {p_id} no existe.", 400
-        if not persona.activo:
-            return None, f"La persona {persona.nombre} {persona.apellido} se encuentra inactiva.", 400
-        es_residente = persona.tipo_personal and persona.tipo_personal.nombre.strip().lower() == "residente"
-        if not es_residente and persona.sector_id != sector_id:
-            return None, f"La persona {persona.nombre} {persona.apellido} no pertenece a su sector.", 400
-
+    personas_dict, error, status = _validar_personas(comidas_data, sector_id)
+    if error:
+        return None, error, status
     # Actualizar cabecera
     pedido.periodicidad = datos["periodicidad"]
     pedido.fecha_desde = f_desde
     pedido.fecha_hasta = f_hasta
 
     # Limpiar detalles anteriores y regenerar con recálculo de cupos
-    pedido.detalles.clear()
-    db.session.flush()
 
     try:
+        pedido.detalles.clear()
+        db.session.flush()
         _generar_detalles_pedido(pedido, comidas_data, personas_dict, sector_id, f_desde, f_hasta)
         db.session.commit()
     except Exception as e:
         db.session.rollback()
-        return None, f"Error al actualizar el pedido: {str(e)}", 400
+        logger.exception("Error al modificar el pedido %s", pedido_id)
+        return None, "No se pudo actualizar el pedido. Intente nuevamente.", 500
 
     return _serializar_pedido_completo(pedido), None, 200
 
 
 def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str], int]:
-    #Elimina un pedido únicamente si se encuentra en estado confirmado.
+    """Elimina un pedido únicamente si se encuentra en estado confirmado."""
     pedido = db.session.get(Pedido, pedido_id)
     if not pedido:
         return False, "El pedido no existe.", 404
@@ -260,19 +202,59 @@ def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str]
 
     try:
         db.session.delete(pedido)
+        db.session.flush()
         db.session.commit()
         return True, None, 200
     except Exception as e:
         db.session.rollback()
-        return False, f"Error al eliminar el pedido: {str(e)}", 400
+        logger.exception("Error al eliminar el pedido %s", pedido_id)
+        return False, "No se pudo eliminar el pedido. Intente nuevamente.", 500
 
 
 #Funcionea auxiliares internas para la lógica de negocio de pedidos
-def _obtener_cupos_sector(sector_id: int) -> Dict[TipoComidaEnum, int]:
-    #Obtiene el límite de comensales regulares para cada comida en el sector
-    cupos = db.session.query(Cupo).filter(Cupo.sector_id == sector_id).all()
-    return {c.tipo_comida: c.cantidad for c in cupos}
+def _hay_conflicto_fechas(sector_id: int, desde: date, hasta: date,
+                          excluir_id: Optional[int] = None) -> bool:
+    """True si el sector ya tiene un pedido vigente que se superpone con el rango."""
+    stmt = select(Pedido.id).where(
+        Pedido.sector_id == sector_id,
+        Pedido.estado != EstadoPedidoEnum.rechazado,
+        Pedido.fecha_desde <= hasta,
+        Pedido.fecha_hasta >= desde,
+    )
+    if excluir_id is not None:
+        stmt = stmt.where(Pedido.id != excluir_id)
+    return db.session.execute(stmt).first() is not None
 
+def _validar_personas(
+    comidas_data: Dict[TipoComidaEnum, List[int]], sector_id: int
+) -> Tuple[Optional[Dict[int, Personal]], Optional[str], int]:
+    """Carga y valida las personas incluidas en un pedido """
+    ids = {p_id for lista in comidas_data.values() for p_id in lista}
+
+    stmt = (
+        select(Personal)
+        .options(joinedload(Personal.tipo_personal))
+        .where(Personal.id.in_(ids))
+    )
+    personas = {p.id: p for p in db.session.execute(stmt).scalars().all()}
+
+    for p_id in sorted(ids):
+        persona = personas.get(p_id)
+        if persona is None:
+            return None, f"La persona con ID {p_id} no existe en el sistema.", 400
+
+        nombre = f"{persona.nombre} {persona.apellido}"
+        if not persona.activo:
+            return None, f"La persona {nombre} está inactiva y no puede recibir comidas.", 400
+
+        es_residente = (
+            persona.tipo_personal is not None
+            and persona.tipo_personal.nombre.strip().lower() == "residente"
+        )
+        if not es_residente and persona.sector_id != sector_id:
+            return None, f"La persona {nombre} no pertenece a su sector.", 400
+
+    return personas, None, 200
 
 def _generar_detalles_pedido(
     pedido: Pedido,
@@ -282,8 +264,8 @@ def _generar_detalles_pedido(
     f_desde: date,
     f_hasta: date,
 ) -> None:
-    #Genera las líneas nominadas de DetallePedido calculando cupo regular/excepción.
-    cupos_sector = _obtener_cupos_sector(sector_id)
+    """Genera las líneas nominadas de DetallePedido calculando cupo regular/excepción."""
+    cupos_sector = CupoService.cupos_por_sector(sector_id)
     dias_total = (f_hasta - f_desde).days + 1
 
     for offset in range(dias_total):
@@ -313,7 +295,7 @@ def _generar_detalles_pedido(
 
 
 def _totales_por_pedido(pedido_ids: list, cond_detalle: list) -> dict:
-    #Calcula las cantidades pedidas por pedido, tipo de comida y menú
+    """Calcula las cantidades pedidas por pedido, tipo de comida y menú"""
     if not pedido_ids:
         return {}
     stmt = (
@@ -346,7 +328,7 @@ def _totales_por_pedido(pedido_ids: list, cond_detalle: list) -> dict:
 
 
 def _totales_autorizados_pedido(pedido_id: int) -> list:
-    #Calcula las cantidades autorizadas efectivas para un pedido ya revisado
+    """Calcula las cantidades autorizadas efectivas para un pedido ya revisado"""
     stmt = (
         select(
             DetallePedido.tipo_comida,
@@ -374,7 +356,7 @@ def _totales_autorizados_pedido(pedido_id: int) -> list:
 
 
 def _serializar_pedido(pedido: Pedido, totales: list) -> dict:
-    #Serializa la información resumida de un pedido para listados
+    """Serializa la información resumida de un pedido para listados"""
     creador_nombre = (
         f"{pedido.creador.nombre} {pedido.creador.apellido}"
         if pedido.creador
@@ -395,7 +377,7 @@ def _serializar_pedido(pedido: Pedido, totales: list) -> dict:
 
 
 def _serializar_pedido_completo(pedido: Pedido) -> dict:
-    #Serializa el detalle exhaustivo del pedido, personas y cantidades autorizadas.
+    """Serializa el detalle exhaustivo del pedido, personas y cantidades autorizadas."""
     totales_pedidos = _totales_por_pedido([pedido.id], []).get(pedido.id, [])
     resumen = _serializar_pedido(pedido, totales_pedidos)
 

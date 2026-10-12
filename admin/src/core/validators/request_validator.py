@@ -1,18 +1,17 @@
 """Validaciones del servidor para pedidos de comidas (requests)."""
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.core.models.Pedido import EstadoPedidoEnum, PeriodicidadEnum
 from src.core.services.ajuste_service import AjusteService
 
-MAX_PER_PAGE = 25
 COMIDAS_VALIDAS = {c.value for c in TipoComidaEnum}
 PERIODICIDADES_VALIDAS = {p.value for p in PeriodicidadEnum}
 
 
 def _es_entero_positivo(valor: Any) -> bool:
-    #Verifica si un valor es un entero mayor a cero
+    """Verifica si un valor es un entero mayor a cero"""
     if isinstance(valor, int) and valor > 0:
         return True
     if isinstance(valor, str) and valor.isdigit() and int(valor) > 0:
@@ -21,7 +20,7 @@ def _es_entero_positivo(valor: Any) -> bool:
 
 
 def _parsear_fecha(valor: Optional[str]) -> Tuple[Optional[date], Optional[str]]:
-    #Parsea una fecha en formato ISO (YYYY-MM-DD)
+    """Parsea una fecha en formato ISO (YYYY-MM-DD)"""
     if not valor:
         return None, "La fecha es requerida."
     try:
@@ -31,7 +30,7 @@ def _parsear_fecha(valor: Optional[str]) -> Tuple[Optional[date], Optional[str]]
 
 
 def validar_filtros_listado(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
-    #Valida los parámetros de consulta (query params) para listar pedidos.
+    """Valida los parámetros de consulta (query params) para listar pedidos"""
     filtros: Dict[str, Any] = {}
     errores: Dict[str, str] = {}
     #filtro fecha
@@ -70,24 +69,23 @@ def validar_filtros_listado(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
             filtros["tipo_menu_id"] = int(menu)
         else:
             errores["tipo_menu_id"] = "Debe ser un entero positivo."
-        #filtro paginación max 25
 
-        valor = args.get("page")
-        if valor is None:
+    valor = args.get("page")
+    if valor is None:
             filtros["page"] = 1
-        elif _es_entero_positivo(valor):
-            filtros["page"] = int(valor)
-        else:
-            errores["page"] = "Debe ser un entero positivo."
+    elif _es_entero_positivo(valor):
+        filtros["page"] = int(valor)
+    else:
+        errores["page"] = "Debe ser un entero positivo."
 
-        # El tamaño de página lo define el ajuste del sistema, no el cliente
-        filtros["per_page"] = AjusteService.items_por_pagina()
+    # El tamaño de página lo define el ajuste del sistema, no el cliente
+    filtros["per_page"] = AjusteService.items_por_pagina()
 
     return filtros, errores
 
 
 def validar_creacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    #Valida los datos enviados en el cuerpo JSON para dar de alta un pedido
+    """Valida los datos enviados en el cuerpo JSON para dar de alta un pedido"""
     if not isinstance(data, dict):
         return {}, {"body": "El cuerpo de la solicitud debe ser un objeto JSON válido."}
 
@@ -180,5 +178,5 @@ def validar_creacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, A
 
 
 def validar_modificacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    #Valida los datos enviados en el cuerpo JSON para modificar un pedido existente
+    """Valida los datos enviados en el cuerpo JSON para modificar un pedido existente"""
     return validar_creacion_pedido(data)
