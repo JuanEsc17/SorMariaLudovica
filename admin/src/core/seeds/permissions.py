@@ -12,9 +12,14 @@ def seed_permissions():
         # Sectores
         "sector_index",
         "sector_show",
+        "sector_new",
+        "sector_update",
+        "sector_destroy",
         # Menú y configuración
         "menu_type_index",
         "configuration_show",
+        "setting_index",
+        "setting_update",
         # Tipos de personal y Personal
         "personnel_type_index",
         "personnel_index",
@@ -28,6 +33,17 @@ def seed_permissions():
         "user_update",
         "user_destroy",
         "user_show",
+        "user_block",
+        # Pedidos y autorizaciones
+        "request_index",
+        "request_new",
+        "request_show",
+        "request_update",
+        "request_destroy",
+        "authorization_index",
+        "authorization_show",
+        "authorization_update",
+        "authorization_reject",
         # Comidas autorizadas, entregas y resúmenes
         "authorized_meal_index",
         "authorized_meal_show",
@@ -88,7 +104,12 @@ def seed_permissions():
             permisos_map["delivery_summary"],
             permisos_map["summary_request"],
             permisos_map["summary_authorization"],
-            permisos_map["summary_delivery"]
+            permisos_map["summary_delivery"],
+            # Autorizaciones de pedidos
+            permisos_map["authorization_index"],
+            permisos_map["authorization_show"],
+            permisos_map["authorization_update"],
+            permisos_map["authorization_reject"],
         ],
         "Sector Comedor": [
             permisos_map["sector_index"],
@@ -118,6 +139,12 @@ def seed_permissions():
             permisos_map["personnel_destroy"],
             # resúmenes
             permisos_map["summary_request"],
+            # Pedidos
+            permisos_map["request_index"],
+            permisos_map["request_new"],
+            permisos_map["request_show"],
+            permisos_map["request_update"],
+            permisos_map["request_destroy"],
         ],
     }
 
