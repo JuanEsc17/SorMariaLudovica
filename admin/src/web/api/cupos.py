@@ -1,18 +1,16 @@
-from flask import Blueprint, request, jsonify, session
+from flask import Blueprint, request, jsonify
 from src.core.services.cupo_service import CupoService
 from src.core.database import db
 from src.core.models.Usuario import Usuario
 from src.core.models.DetallePedido import TipoComidaEnum
+from src.web.api.auth import obtener_usuario_desde_peticion
 
 bp = Blueprint("cupos", __name__)
 
 
 def _obtener_usuario_actual():
-    """Auxiliar para obtener el usuario autenticado desde la sesión."""
-    usuario_id = session.get("user_id")
-    if not usuario_id:
-        return None
-    return db.session.get(Usuario, usuario_id)
+    """Obtiene el usuario autenticado mediante un token Bearer."""
+    return obtener_usuario_desde_peticion()
 
 
 @bp.route("", methods=["GET"])

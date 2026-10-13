@@ -9,6 +9,7 @@
         {% block titulo %}Administración{% endblock %} · Servicio de Alimentación
     </title>
 
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
@@ -46,7 +47,11 @@
 
             <!-- Nombre e identificación de la aplicación -->
             <a class="brand" href="{{ url_for('usuarios.index') }}">
-                <span class="brand__mark" aria-hidden="true">H</span>
+                <img
+                    class="brand__mark"
+                    src="{{ url_for('static', filename='img/logo.png') }}"
+                    alt="Logo del Servicio de Alimentación"
+                >
 
                 <span class="brand__text">
                     <span class="brand__title">
@@ -75,16 +80,8 @@
 
                 <ul class="account__menu">
 
-                    <!-- Pendiente de implementar -->
                     <li>
-                        <a
-                            href="#"
-                            onclick="return false;"
-                            aria-disabled="true"
-                            title="Funcionalidad pendiente de implementar"
-                        >
-                            Ver perfil
-                        </a>
+                        <a href="{{ url_for('perfil.ver') }}">Ver perfil</a>
                     </li>
 
                     <!-- Cierre de sesión funcional -->
@@ -111,19 +108,19 @@
             aria-label="Módulos de administración"
         >
             {% set items_menu = [
-                ('usuarios', 'usuarios.index', 'Usuarios'),
-                ('sectores', 'sectores.index', 'Sectores'),
-                ('personal', 'personal.index', 'Personal'),
-                ('tipos_menu', 'tipos_menu.index', 'Tipos de menú'),
-                ('ajustes', 'ajustes.index', 'Ajustes del sistema')
+                ('usuarios',   'usuarios.index',   'Usuarios',            'Cuentas y roles',        'usuarios1.svg'),
+                ('sectores',   'sectores.index',   'Sectores',            'Servicios del hospital', 'sectores.svg'),
+                ('personal',   'personal.index',   'Personal',            'Agentes y residentes',   'personal.svg'),
+                ('tipos_menu', 'tipos_menu.index', 'Tipos de menú',       'General, vegetariano…',  'tipos_menu.svg'),
+                ('ajustes',    'ajustes.index',    'Ajustes del sistema', 'Parámetros generales',   'ajustes.svg')
             ] %}
-
-            <ul>
-                {% for blueprint, endpoint, texto in items_menu %}
+            <p class="sidebar__label">Administración</p>
+            <ul class="sidebar__list">
+                {% for blueprint, endpoint, texto, detalle, icono in items_menu %}
                     <li>
                         <a
                             href="{{ url_for(endpoint) }}"
-                            class="{{
+                            class="navitem {{
                                 'is-active'
                                 if request.blueprint == blueprint
                                 else ''
@@ -132,11 +129,27 @@
                                 aria-current="page"
                             {% endif %}
                         >
-                            {{ texto }}
+                            <!-- ICONO DEL MÓDULO -->
+                            <span class="navitem__icon" aria-hidden="true">
+                                <img
+                                    src="{{ url_for('static', filename='img/' ~ icono) }}"
+                                    alt=""
+                                    onerror="this.remove()"
+                                >
+                            </span>
+
+                            <span class="navitem__text">
+                                <span class="navitem__title">{{ texto }}</span>
+                                <span class="navitem__hint">{{ detalle }}</span>
+                            </span>
                         </a>
                     </li>
                 {% endfor %}
             </ul>
+            <div class="sidebar__footer">
+                <span>Sistema de gestión de comidas</span>
+                <span>v1.0</span>
+            </div>
         </nav>
 
         <!-- Fondo para el menú móvil -->
