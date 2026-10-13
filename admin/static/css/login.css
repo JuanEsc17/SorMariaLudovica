@@ -52,17 +52,13 @@
 }
 
 .auth-brand__logo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: block;
     flex-shrink: 0;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    background: var(--green-700);
-    color: #ffffff;
-    font-size: 27px;
-    font-weight: 700;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    border-radius: 16px;
+    box-shadow: 0 6px 16px rgba(31, 90, 73, 0.18);
 }
 
 .auth-brand__text {
@@ -312,10 +308,10 @@
     }
 
     .auth-brand__logo {
-        width: 44px;
-        height: 44px;
-        font-size: 23px;
-    }
+    width: 52px;
+    height: 52px;
+    font-size: initial;
+    }  
 
     .auth-brand__title {
         font-size: 14px;
