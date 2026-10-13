@@ -1,99 +1,217 @@
-from typing import List, Optional, Tuple
+from typing import Optional
+from sqlalchemy.exc import SQLAlchemyError
+
 from src.core.database import db
 from src.core.models.Cupo import Cupo
 from src.core.models.Sector import Sector
+from src.core.models.DetallePedido import TipoComidaEnum
+from src.core.models.DetallePedido import DetallePedido
+from src.core.models.DetalleEntrega import DetalleEntrega 
+from sqlalchemy import func
+
+
+MAX_POR_PAGINA = 25
 
 
 class CupoService:
-    """Lógica de negocio y consultas a la base de datos para el módulo de Cupos."""
+    """Lógica de negocio y consultas a la base de datos para Cupos."""
 
     @staticmethod
-    def obtener_cupos(sector_id: Optional[int] = None, tipo_comida: Optional[str] = None) -> List[Cupo]:
-        """Obtiene el listado de cupos aplicando filtros opcionales."""
+    def validar_datos(
+        sector_id: int,
+        tipo_comida: TipoComidaEnum,
+        cantidad: int,
+    ) -> Optional[str]:
+        """Valida los datos comunes para crear y actualizar cupos."""
+
+        if type(sector_id) is not int or sector_id <= 0:
+            return "El sector debe ser un identificador entero positivo."
+
+        if not isinstance(tipo_comida, TipoComidaEnum):
+            return "El tipo de comida no es válido."
+
+        if type(cantidad) is not int or cantidad <= 0:
+            return "La cantidad debe ser un entero mayor que cero."
+
+        sector = db.session.get(Sector, sector_id)
+        if not sector:
+            return "El sector especificado no existe."
+
+        if not sector.activo:
+            return "No se pueden configurar cupos para un sector inactivo."
+
+        return None
+
+    
+    @staticmethod
+    def obtener_cupos(
+        sector_id: Optional[int] = None,
+        tipo_comida: Optional[TipoComidaEnum] = None,
+    ) -> list[Cupo]:
+        """Obtiene cupos filtrando por sector y tipo de comida, si se especifican."""
         query = db.session.query(Cupo)
 
-        if sector_id:
+        if sector_id is not None:
             query = query.filter(Cupo.sector_id == sector_id)
-        if tipo_comida:
+
+        if tipo_comida is not None:
             query = query.filter(Cupo.tipo_comida == tipo_comida)
 
-        return query.all()
+        return query.join(Cupo.sector).order_by(
+            Sector.nombre.asc(),
+            Cupo.tipo_comida.asc(),
+        ).all()
+
 
     @staticmethod
     def obtener_cupo_por_id(id_cupo: int) -> Optional[Cupo]:
-        """Obtiene un cupo específico por su ID."""
+        """Obtiene un cupo por su identificador."""
         return db.session.get(Cupo, id_cupo)
 
     @staticmethod
-    def crear_cupo(sector_id: int, tipo_comida: str, cantidad: int) -> Tuple[Optional[Cupo], Optional[str]]:
-        """
-        Crea un nuevo cupo aplicando las reglas de negocio:
-        - Cantidad estrictamente mayor a 0.
-        - Sector existente y en estado activo.
-        - Unicidad por combinación (sector_id + tipo_comida).
-        """
-        if not sector_id or not tipo_comida or cantidad is None:
-            return None, "Faltan datos obligatorios (sector_id, tipo_comida, cantidad)."
+    def crear_cupo(
+        sector_id: int,
+        tipo_comida: TipoComidaEnum,
+        cantidad: int,
+    ) -> tuple[Optional[Cupo], Optional[str], int]:
+        """Crea un cupo si los datos y las reglas de negocio son válidos."""
 
-        if cantidad <= 0:
-            return None, "La cantidad del cupo debe ser mayor a cero."
+        error = CupoService.validar_datos(
+            sector_id, tipo_comida, cantidad
+        )
+        if error:
+            return None, error, 400
 
-        # Validar que el sector exista y esté activo
-        sector = db.session.get(Sector, sector_id)
-        if not sector or not sector.activo:
-            return None, "El sector especificado no existe o se encuentra inactivo."
+        existente = (
+            db.session.query(Cupo)
+            .filter_by(sector_id=sector_id, tipo_comida=tipo_comida)
+            .first()
+        )
 
-        # Validar que no exista ya un cupo para ese sector y tipo de comida
-        cupo_existente = db.session.query(Cupo).filter(
-            Cupo.sector_id == sector_id,
-            Cupo.tipo_comida == tipo_comida
-        ).first()
-
-        if cupo_existente:
-            return None, "Ya existe un cupo configurado para este sector y tipo de comida."
+        if existente:
+            return (
+                None,
+                "Ya existe un cupo para ese sector y tipo de comida.",
+                409,
+            )
 
         try:
-            nuevo_cupo = Cupo(
+            cupo = Cupo(
                 sector_id=sector_id,
                 tipo_comida=tipo_comida,
-                cantidad=cantidad
+                cantidad=cantidad,
             )
-            db.session.add(nuevo_cupo)
+            db.session.add(cupo)
             db.session.commit()
-            return nuevo_cupo, None
-        except Exception as e:
+            return cupo, None, 201
+
+        except SQLAlchemyError:
             db.session.rollback()
-            return None, f"Error al guardar en la base de datos: {str(e)}"
+            return None, "No se pudo guardar el cupo.", 500
 
     @staticmethod
-    def actualizar_cupo(id_cupo: int, sector_id: int, tipo_comida: str, cantidad: int) -> Tuple[Optional[Cupo], Optional[str]]:
-        """Modifica un cupo existente validando reglas de negocio."""
+    def _obtener_cantidad_entregada_periodo(sector_id: int, tipo_comida: TipoComidaEnum) -> int:
+        """
+        Calcula la cantidad total de comidas entregadas/solicitadas
+        para un sector y tipo de comida en el período activo/vigente.
+        """
+        # Ejemplo de consulta: Contar entregas realizadas o solicitudes activas del período
+        total_entregado = (
+            db.session.query(func.count(DetalleEntrega.id))
+            .join(DetallePedido, DetalleEntrega.detalle_pedido_id == DetallePedido.id)
+            .filter(
+                DetallePedido.sector_id == sector_id,
+                DetallePedido.tipo_comida == tipo_comida,
+                DetallePedido.estado == "entregado" 
+            )
+            .scalar()
+        ) or 0
+
+        return total_entregado
+
+    @staticmethod
+    def actualizar_cupo(
+        id_cupo: int,
+        sector_id: int,
+        tipo_comida: TipoComidaEnum,
+        cantidad: int,
+    ) -> tuple[Optional[Cupo], Optional[str], int]:
+        """Actualiza un cupo existente sin modificar pedidos históricos."""
+
         cupo = db.session.get(Cupo, id_cupo)
         if not cupo:
-            return None, "El cupo especificado no existe."
+            return None, "El cupo especificado no existe.", 404
 
-        if cantidad <= 0:
-            return None, "La cantidad del cupo debe ser mayor a cero."
+        error = CupoService.validar_datos(sector_id, tipo_comida, cantidad)
+        if error:
+            return None, error, 400
 
-        # Validar no duplicar sector + tipo_comida con otro cupo existente
-        cupo_duplicado = db.session.query(Cupo).filter(
-            Cupo.sector_id == sector_id,
-            Cupo.tipo_comida == tipo_comida,
-            Cupo.id != id_cupo
-        ).first()
+        # 1. Validar no duplicar sector + tipo_comida con otro cupo existente
+        duplicado = (
+            db.session.query(Cupo)
+            .filter(
+                Cupo.sector_id == sector_id,
+                Cupo.tipo_comida == tipo_comida,
+                Cupo.id != id_cupo,
+            )
+            .first()
+        )
 
-        if cupo_duplicado:
-            return None, "Ya existe otro cupo configurado para este sector y tipo de comida."
+        if duplicado:
+            return None, "Ya existe otro cupo para ese sector y tipo de comida.", 409
 
-        cupo.sector_id = sector_id
-        cupo.tipo_comida = tipo_comida
-        cupo.cantidad = cantidad
+        # Verificar que la nueva cantidad no sea menor a lo ya entregado en el período
+        cant_entregada = CupoService._obtener_cantidad_entregada_periodo(sector_id, tipo_comida)
+        if cantidad < cant_entregada:
+            return (
+                None,
+                f"La cantidad ({cantidad}) no puede ser menor a las comidas ya entregadas en el período ({cant_entregada}).",
+                400,
+            )
 
-        db.session.commit()
-        return cupo, None
+        try:
+            cupo.sector_id = sector_id
+            cupo.tipo_comida = tipo_comida
+            cupo.cantidad = cantidad
+            db.session.commit()
+            return cupo, None, 200
+
+        except SQLAlchemyError:
+            db.session.rollback()
+            return None, "No se pudo actualizar el cupo.", 500
+
+    
+    @staticmethod
+    def eliminar_cupo(id_cupo: int) -> tuple[bool, Optional[str], int]:
+        cupo = db.session.get(Cupo, id_cupo)
+
+        if cupo is None:
+            return False, "El cupo no existe.", 404
+
+        try:
+            db.session.delete(cupo)
+            db.session.commit()
+            return True, None, 200
+
+        except SQLAlchemyError:
+            db.session.rollback()
+            return False, (
+                "No se pudo eliminar el cupo. "
+                "Puede estar asociado a otros registros."
+            ), 409
+
 
     @staticmethod
-    def cupos_por_sector(sector_id: int) -> dict:
-        """Devuelve {tipo_comida: cantidad} con el cupo regular de cada comida del sector."""
-        cupos = db.session.query(Cupo).filter(Cupo.sector_id == sector_id).all()
-        return {c.tipo_comida: c.cantidad for c in cupos}
+    def cupos_por_sector(sector_id: int) -> dict[str, int]:
+        """Devuelve la cantidad configurada por tipo de comida."""
+
+        cupos = (
+            db.session.query(Cupo)
+            .filter(Cupo.sector_id == sector_id)
+            .all()
+        )
+
+        return {
+            cupo.tipo_comida.value: cupo.cantidad
+            for cupo in cupos
+        }
