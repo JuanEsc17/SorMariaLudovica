@@ -2,7 +2,7 @@
 from flask import Blueprint, g, jsonify, request
 
 from src.core.services import request_service
-from src.core.validators.request_validator import (
+from src.web.validators.request_validator import (
     validar_creacion_pedido,
     validar_filtros_listado,
     validar_modificacion_pedido,
