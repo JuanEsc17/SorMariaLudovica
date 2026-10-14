@@ -1,0 +1,68 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Detalle de Personal{% endblock %}
+
+{% block titulo_pagina %}Ficha del Integrante{% endblock %}
+
+{% block contenido %}
+<section class="panel" style="max-width: 600px; margin: 0 auto;">
+    
+    <div style="display: flex; flex-direction: column; gap: 1.2rem;">
+        
+        <!-- DNI -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">DNI</span>
+            <span style="font-size: 1.1rem; font-weight: 600;">{{ persona.dni }}</span>
+        </div>
+
+        <!-- Apellido y Nombre -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Apellido y Nombre</span>
+            <span style="font-size: 1.1rem;">{{ persona.apellido }}, {{ persona.nombre }}</span>
+        </div>
+
+        <!-- Tipo de Personal -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Tipo de Personal</span>
+            <span>{{ persona.tipo_personal.nombre if persona.tipo_personal else '-' }}</span>
+        </div>
+
+        <!-- Sector -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Sector</span>
+            <span>{{ persona.sector.nombre if persona.sector else 'Sin sector (Residente)' }}</span>
+        </div>
+
+        <!-- Tipo de Menú Predeterminado -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Tipo de Menú Predeterminado</span>
+            <span>{{ persona.tipo_menu_defecto.nombre if persona.tipo_menu_defecto else '-' }}</span>
+        </div>
+
+        <!-- Estado -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Estado</span>
+            <div>
+                {% if persona.activo %}
+                <span class="badge badge--ok">Activo</span>
+                {% else %}
+                <span class="badge badge--danger">Inactivo</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Fecha de Creación -->
+        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+            <span style="font-size: 0.85rem; color: var(--muted); font-weight: 500;">Fecha de Registro</span>
+            <span>{{ persona.fecha_creacion.strftime('%d/%m/%Y %H:%M') if persona.fecha_creacion else '-' }}</span>
+        </div>
+
+        <!-- Botones de Acción -->
+        <div style="display: flex; gap: 1rem; margin-top: 1rem; border-top: 1px solid var(--border, #2d3748); padding-top: 1rem;">
+            <a href="{{ url_for('personal.editar', id=persona.id) }}" class="btn btn--primary" style="text-decoration: none;">Editar</a>
+            <a href="{{ url_for('personal.index') }}" class="btn" style="text-decoration: none;">Volver al Listado</a>
+        </div>
+
+    </div>
+</section>
+{% endblock %}

@@ -118,7 +118,7 @@
                     <td>{{ p.apellido }}, {{ p.nombre }}</td>
                     <td>{{ p.tipo_personal.nombre if p.tipo_personal else '-' }}</td>
                     <td>{{ p.sector.nombre if p.sector else 'Sin sector (Residente)' }}</td>
-                    <td>{{ p.tipo_menu.nombre if p.tipo_menu else '-' }}</td>
+                    <td>{{ p.tipo_menu_defecto.nombre if p.tipo_menu_defecto else '-' }}</td>
                     <td>
                         {% if p.activo %}
                         <span class="badge badge--ok">Activo</span>
@@ -131,6 +131,12 @@
                     </td>
                     <td style="text-align: right;">
                         <div style="display: inline-flex; gap: .35rem;">
+                            <!-- Botón Ver (Detalle) -->
+                            <a href="{{ url_for('personal.detalle', id=p.id) }}" class="btn"
+                                style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem; background-color: #4a5568; color: white; text-decoration: none;">
+                                Ver
+                            </a>
+
                             <a href="{{ url_for('personal.editar', id=p.id) }}" class="btn"
                                 style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem;">
                                 Editar

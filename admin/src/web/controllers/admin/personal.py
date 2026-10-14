@@ -15,17 +15,17 @@ bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 def index():
     """Muestra el listado de personal con filtros y paginación."""
 
-    # Obtengo el usuario autenticado actual mediante funcion del sistema.
+    # Obtengo el usuario autenticado actual mediante función del sistema.
     current_user = obtener_usuario_desde_peticion()
 
-    # Obtengo parametros de la query string (filtros y ordenamiento)
+    # Obtengo parámetros de la query string (filtros y ordenamiento)
     q = request.args.get("q", "").strip()
     sector_id = request.args.get("sector_id", type=int)
     tipo_personal_id = request.args.get("tipo_personal_id", type=int)
     estado_str = request.args.get("estado", "activo")
 
     page = request.args.get("page", 1, type=int)
-    per_page = 25 # Maximo de registros por pagina.
+    per_page = 25  # Máximo de registros por página.
 
     order_by = request.args.get("order_by", "apellido")
     order_dir = request.args.get("order_dir", "asc")
@@ -51,7 +51,6 @@ def index():
         filters["activo"] = "true"
     elif estado_str == "inactivo":
         filters["activo"] = "false"
-    # Si es "todos", no agregamos la clave "activo" para que el servicio devuelva todo
 
     # Llamar al servicio pasando los filtros y el usuario autenticado real
     results, total = personnel_services.list_all_personnel(filters, current_user=current_user)
@@ -93,13 +92,11 @@ def index():
 @bp.route("/nuevo", methods=["GET", "POST"])
 def nuevo():
     """Registra un nuevo integrante del personal de forma manual."""
-    # Obtengo los catalogos necesarios para los desplegables del formulario.
     sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
     tipos_personal = db.session.scalars(select(TipoPersonal)).all()
     tipos_menu = db.session.scalars(select(TipoMenu)).all()
 
     if request.method == "POST":
-        # Recolecto datos del formulario
         data = {
             "dni": request.form.get("dni"),
             "nombre": request.form.get("nombre"),
@@ -109,11 +106,9 @@ def nuevo():
             "sector_id": request.form.get("sector_id", type=int) if request.form.get("sector_id") else None
         }
 
-        # Llamar al servicio que valida y crea a la persona.
         new_person, errors = personnel_services.create_personnel(data)
 
         if errors:
-            # Si hay errores, volvemos a mostrar el formulario con los datos ingresados y los mensajes de error
             return render_template(
                 "personal/nuevo.html",
                 sectores=sectores,
@@ -123,11 +118,10 @@ def nuevo():
                 form_data=data
             )
 
-        # Si se creo con exito, redirigimos al listado principal.
         return redirect(url_for("personal.index"))
 
     return render_template(
-        "personal/index.html" if False else "personal/nuevo.html", # renderiza la vista nuevo.html
+        "personal/nuevo.html",
         sectores=sectores,
         tipos_personal=tipos_personal,
         tipos_menu=tipos_menu,
@@ -136,22 +130,69 @@ def nuevo():
     )
 
 
-@bp.get("/<int:id>/editar")
+@bp.route("/<int:id>/editar", methods=["GET", "POST"])
 def editar(id):
-    """Vista temporal para editar personal."""
-    return f"Formulario de edición para el registro con ID: {id}"
+    """Muestra el formulario de edición y procesa la modificación de un integrante del personal."""
+    current_user = obtener_usuario_desde_peticion()
+
+    persona, error = personnel_services.get_personnel_by_id(id, current_user=current_user)
+
+    if error == "FORBIDDEN":
+        flash("No tiene permisos para modificar este integrante del personal.", "error")
+        return redirect(url_for("personal.index"))
+    if not persona:
+        flash("Integrante del personal no encontrado.", "error")
+        return redirect(url_for("personal.index"))
+
+    if request.method == "POST":
+        data = {
+            "dni": request.form.get("dni"),
+            "nombre": request.form.get("nombre"),
+            "apellido": request.form.get("apellido"),
+            "tipo_personal_id": request.form.get("tipo_personal_id"),
+            "sector_id": request.form.get("sector_id") or None,
+            "tipo_menu_id": request.form.get("tipo_menu_id")
+        }
+
+        updated_persona, errors, status_code = personnel_services.update_personnel(id, data, current_user=current_user)
+
+        if errors:
+            sectores = personnel_services.list_all_sectors() if hasattr(personnel_services, 'list_all_sectors') else []
+            tipos_personal = personnel_services.list_personnel_types()
+            tipos_menu = personnel_services.list_menu_types() if hasattr(personnel_services, 'list_menu_types') else []
+            return render_template(
+                "personal/editar.html",
+                persona=persona,
+                sectores=sectores,
+                tipos_personal=tipos_personal,
+                tipos_menu=tipos_menu,
+                errors=errors,
+                form_data=data
+            )
+
+        flash("¡Personal actualizado exitosamente!", "success")
+        return redirect(url_for("personal.index"))
+
+    sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
+    tipos_personal = db.session.scalars(select(TipoPersonal)).all()
+    tipos_menu = db.session.scalars(select(TipoMenu)).all()
+    
+    return render_template(
+        "personal/editar.html",
+        persona=persona,
+        sectores=sectores,
+        tipos_personal=tipos_personal,
+        tipos_menu=tipos_menu
+    )
 
 
 @bp.post("/<int:id>/eliminar")
 def eliminar(id):
     """Procesa la eliminación o baja lógica de una persona."""
-
     current_user = obtener_usuario_desde_peticion()
 
-    # Llamo al servicoi de eliminacion que ya maneja si es baja logica o física
     success, message, status_code = personnel_services.delete_personnel(id, current_user=current_user)
 
-    # Dependiendo del resultado, damos al usuario feedback de la operación.
     if success:
         flash(message, "success")
     else:
@@ -162,5 +203,16 @@ def eliminar(id):
 
 @bp.get("/<int:id>")
 def detalle(id):
-    """Vista temporal para ver el detalle de una persona."""
-    return f"Vista de detalle para el registro con ID: {id}"
+    """Muestra la vista de detalle de un integrante del personal."""
+    current_user = obtener_usuario_desde_peticion()
+
+    persona, error = personnel_services.get_personnel_by_id(id, current_user=current_user)
+
+    if error == "FORBIDDEN":
+        flash("No tiene permisos para ver este integrante del personal.", "error")
+        return redirect(url_for("personal.index"))
+    if not persona:
+        flash("Integrante del personal no encontrado.", "error")
+        return redirect(url_for("personal.index"))
+
+    return render_template("personal/detalle.html", persona=persona)
