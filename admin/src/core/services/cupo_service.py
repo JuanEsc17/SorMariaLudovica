@@ -1,11 +1,10 @@
+from dbm import error
 from typing import Optional
 from sqlalchemy.exc import SQLAlchemyError
-
 from src.core.database import db
 from src.core.models.Cupo import Cupo
 from src.core.models.Sector import Sector
-from src.core.models.DetallePedido import TipoComidaEnum
-from src.core.models.DetallePedido import DetallePedido
+from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
 from src.core.models.DetalleEntrega import DetalleEntrega 
 from sqlalchemy import func
 
@@ -58,8 +57,8 @@ class CupoService:
             query = query.filter(Cupo.tipo_comida == tipo_comida)
 
         return query.join(Cupo.sector).order_by(
-            Sector.nombre.asc(),
-            Cupo.tipo_comida.asc(),
+            Cupo.sector_id, 
+            Cupo.id
         ).all()
 
 
@@ -109,26 +108,34 @@ class CupoService:
             db.session.rollback()
             return None, "No se pudo guardar el cupo.", 500
 
+    
     @staticmethod
-    def _obtener_cantidad_entregada_periodo(sector_id: int, tipo_comida: TipoComidaEnum) -> int:
+    def _obtener_entregas_por_fecha(
+        sector_id: int,
+        tipo_comida: TipoComidaEnum,
+    ) -> list[tuple[object, int]]:
         """
-        Calcula la cantidad total de comidas entregadas/solicitadas
-        para un sector y tipo de comida en el período activo/vigente.
+        Obtiene la cantidad de comidas entregadas por fecha,
+        para un sector y tipo de comida determinados.
         """
-        # Ejemplo de consulta: Contar entregas realizadas o solicitudes activas del período
-        total_entregado = (
-            db.session.query(func.count(DetalleEntrega.id))
-            .join(DetallePedido, DetalleEntrega.detalle_pedido_id == DetallePedido.id)
+        return (
+            db.session.query(
+                DetallePedido.fecha,
+                func.count(DetalleEntrega.id),
+            )
+            .join(
+                DetalleEntrega,
+                DetalleEntrega.detalle_pedido_id == DetallePedido.id,
+            )
             .filter(
                 DetallePedido.sector_id == sector_id,
                 DetallePedido.tipo_comida == tipo_comida,
-                DetallePedido.estado == "entregado" 
             )
-            .scalar()
-        ) or 0
-
-        return total_entregado
-
+            .group_by(DetallePedido.fecha)
+            .order_by(DetallePedido.fecha)
+            .all()
+        )
+    
     @staticmethod
     def actualizar_cupo(
         id_cupo: int,
@@ -136,17 +143,20 @@ class CupoService:
         tipo_comida: TipoComidaEnum,
         cantidad: int,
     ) -> tuple[Optional[Cupo], Optional[str], int]:
-        """Actualiza un cupo existente sin modificar pedidos históricos."""
+        """Actualiza un cupo respetando las reglas de negocio."""
 
         cupo = db.session.get(Cupo, id_cupo)
-        if not cupo:
+
+        if cupo is None:
             return None, "El cupo especificado no existe.", 404
 
-        error = CupoService.validar_datos(sector_id, tipo_comida, cantidad)
+        error = CupoService.validar_datos(
+        sector_id, tipo_comida, cantidad
+        )
         if error:
             return None, error, 400
 
-        # 1. Validar no duplicar sector + tipo_comida con otro cupo existente
+        # No puede haber dos cupos para el mismo sector y comida.
         duplicado = (
             db.session.query(Cupo)
             .filter(
@@ -158,28 +168,50 @@ class CupoService:
         )
 
         if duplicado:
-            return None, "Ya existe otro cupo para ese sector y tipo de comida.", 409
-
-        # Verificar que la nueva cantidad no sea menor a lo ya entregado en el período
-        cant_entregada = CupoService._obtener_cantidad_entregada_periodo(sector_id, tipo_comida)
-        if cantidad < cant_entregada:
             return (
                 None,
-                f"La cantidad ({cantidad}) no puede ser menor a las comidas ya entregadas en el período ({cant_entregada}).",
-                400,
+                "Ya existe otro cupo para ese sector y tipo de comida.",
+                409,
             )
 
+        # Verificar las entregas registradas para cada fecha.
+        try:
+            entregas_por_fecha = CupoService._obtener_entregas_por_fecha(
+                sector_id, tipo_comida
+            )
+        except SQLAlchemyError as e:
+            db.session.rollback()
+            print(f"Error al consultar entregas: {e}")
+            return (
+                None,
+                "No se pudieron verificar las comidas entregadas.",
+                500,
+            )
+
+        for fecha, total_entregado in entregas_por_fecha:
+            if cantidad < total_entregado:
+                return (
+                    None,
+                    (
+                        f"La cantidad solicitada ({cantidad}) no puede ser "
+                        f"inferior a las {total_entregado} comidas entregadas "
+                        f"el {fecha.isoformat()} para ese sector y tipo de comida."
+                    ),
+                    400,
+                )
+
+        # Actualizar solamente la configuración del cupo.
         try:
             cupo.sector_id = sector_id
             cupo.tipo_comida = tipo_comida
             cupo.cantidad = cantidad
+
             db.session.commit()
             return cupo, None, 200
 
         except SQLAlchemyError:
             db.session.rollback()
             return None, "No se pudo actualizar el cupo.", 500
-
     
     @staticmethod
     def eliminar_cupo(id_cupo: int) -> tuple[bool, Optional[str], int]:

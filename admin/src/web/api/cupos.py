@@ -1,5 +1,4 @@
 from flask import Blueprint, request, jsonify, g
-
 from src.core.services.cupo_service import CupoService, MAX_POR_PAGINA
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.web.decorators.auth import api_permiso_requerido
@@ -48,7 +47,7 @@ def _tipo_comida_desde_json(valor):
 
 
 def _validar_entero_positivo(valor):
-    """Indica si el valor es un entero positivo, excluyendo booleanos."""
+    """Indica si el valor es un entero positivo"""
     return type(valor) is int and valor > 0
 
 
@@ -62,7 +61,7 @@ def _sector_propio_obligatorio(usuario):
 @bp.route("", methods=["GET"])
 @api_permiso_requerido("cupo_index")
 def listar_cupos():
-    """Lista cupos con filtros y paginación del servidor."""
+    """Lista todos los cupos"""
     usuario =g.usuario
 
     sector_propio = _sector_propio_obligatorio(usuario)
@@ -79,7 +78,7 @@ def listar_cupos():
             if sector_id <= 0:
                 raise ValueError
         except (ValueError, TypeError):
-            return jsonify({"error": "El filtro sector debe ser un entero positivo."}), 400
+            return jsonify({"error": "sector debe ser un entero positivo."}), 400
     else:
         sector_id = None
 
@@ -87,7 +86,7 @@ def listar_cupos():
     if tipo_raw:
         tipo_comida = _tipo_comida_desde_json(tipo_raw)
         if tipo_comida is None:
-            return jsonify({"error": "El tipo de comida no es válido."}), 400
+            return jsonify({"error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."}), 400
 
     if usuario.rol.nombre == "Jefe de Servicio":
         if sector_id is not None and sector_id != sector_propio:
@@ -144,7 +143,7 @@ def crear_cupo():
 
     if tipo_comida is None:
         return jsonify({
-            "error": "tipo_comida debe ser desayuno, almuerzo, merienda o cena."
+            "error": "El tipo de comida no es válido,tipo_comida debe ser desayuno, almuerzo, merienda o cena."
         }), 400
 
     if not _validar_entero_positivo(cantidad):
@@ -181,7 +180,7 @@ def actualizar_cupo(id_cupo):
 
     if tipo_comida is None:
         return jsonify({
-            "error": "tipo_comida debe ser desayuno, almuerzo, merienda o cena."
+            "error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."
         }), 400
 
     if not _validar_entero_positivo(cantidad):
@@ -192,7 +191,6 @@ def actualizar_cupo(id_cupo):
     )
 
     if error:
-        # Devuelve status 400 Bad Request si la cantidad es menor a lo ya entregado
         return jsonify({"error": error}), status
 
     return jsonify({
