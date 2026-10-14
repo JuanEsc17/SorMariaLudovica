@@ -4,8 +4,6 @@ from datetime import date
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.web.validators.authorized_meals import TIPOS_COMIDA, validar_fecha
 
-MAX_POR_PAGINA = 25
-
 
 def entero_positivo(valor):
     """Devuelve el valor como int si es un entero positivo; si no, None."""
@@ -125,15 +123,6 @@ def validar_filtros_listado(args, fecha_por_defecto=None):
     paginacion["page"] = entero_positivo(pagina)
     if not paginacion["page"]:
         errores["page"] = "La página debe ser un número entero positivo."
-
-    por_pagina = (args.get("per_page") or "").strip()
-    if por_pagina:
-        valor = entero_positivo(por_pagina)
-        if valor and valor <= MAX_POR_PAGINA:
-            paginacion["per_page"] = valor
-        else:
-            errores["per_page"] = f"per_page debe estar entre 1 y {MAX_POR_PAGINA}."
-
     return filtros, paginacion, errores
 
 
