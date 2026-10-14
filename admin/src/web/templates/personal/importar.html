@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Importar Personal por CSV{% endblock %}
+
+{% block titulo_pagina %}Importación Masiva de Personal{% endblock %}
+
+{% block contenido %}
+<section class="panel" style="max-width: 600px; margin: 0 auto;">
+    
+    <p style="color: var(--muted); margin-bottom: 1.5rem; font-size: 0.95rem;">
+        Sube un archivo en formato <strong>CSV</strong> con las columnas correspondientes para dar de alta múltiples registros de personal de forma masiva.
+    </p>
+
+    <!-- Formulario con enctype para envío de archivos -->
+    <form method="post" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 1.2rem;">
+        
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Seleccionar archivo CSV
+            <input type="file" name="file" accept=".csv" required style="padding: 0.5rem; border: 1px solid var(--border, #2d3748); border-radius: 4px; background: var(--bg-input, #1a202c); color: inherit;">
+        </label>
+
+        <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+            <button type="submit" class="btn btn--primary">Importar Archivo</button>
+            <a href="{{ url_for('personal.index') }}" class="btn" style="text-decoration: none;">Cancelar</a>
+        </div>
+
+    </form>
+</section>
+{% endblock %}

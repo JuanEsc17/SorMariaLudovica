@@ -44,7 +44,7 @@ def create_app(env="development", static_folder="../../static"):
     app.register_blueprint(authorizations.bp, url_prefix="/api/authorizations") 
     app.register_blueprint(sectors.bp, url_prefix="/api/sectors")
     app.register_blueprint(menu.bp, url_prefix="/api/menu-types")
-    app.register_blueprint(personnel.bp, url_prefix="/api/personnel-types")
+    app.register_blueprint(personnel.bp, url_prefix="/api/personnel")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(cupos.bp, url_prefix="/api/cupos")
     app.register_blueprint(configuration.bp, url_prefix="/api/configuration")
