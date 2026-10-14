@@ -95,7 +95,6 @@ def api_modificar_pedido(request_id: int):
     sector_id = _sector_del_usuario()
     if sector_id is None:
         return errors.forbidden()
-
     datos, errores = validar_modificacion_pedido(request.get_json(silent=True))
     if errores:
         return errors.bad_request(details=errores)
@@ -125,5 +124,7 @@ def api_eliminar_pedido(request_id: int):
     )
     if mensaje_error:
         return _responder_error(mensaje_error, status)
-
-    return jsonify({"message": "Pedido eliminado exitosamente"}), 200
+    
+    if request.args.get("mensaje", "").lower() in ("1", "true", "si"):
+        return jsonify({"message": "Pedido eliminado exitosamente"}), 200
+    return "", 204

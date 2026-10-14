@@ -3,10 +3,8 @@ import logging
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import  Dict, List, Optional, Tuple
-
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import joinedload
-
 from src.core.database import db
 from src.core.models.DetallePedido import (CondicionEnum,DetallePedido,EstadoAutorizacionEnum,TipoComidaEnum)
 from src.core.models.Pedido import EstadoPedidoEnum, Pedido
@@ -67,7 +65,6 @@ def listar_pedidos(sector_id: int, filtros: dict) -> dict:
         "per_page": per_page,
     }
 
-
 def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Optional[str], int]:
     """Obtiene el detalle completo de un pedido perteneciente al sector del Jefe"""
     stmt = (
@@ -89,7 +86,6 @@ def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Opti
         return None, "No tiene permisos para consultar pedidos de otro sector.", 403
 
     return _serializar_pedido_completo(pedido), None, 200
-
 
 def crear_pedido(
     sector_id: int, usuario_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
@@ -135,7 +131,6 @@ def crear_pedido(
 
     return _serializar_pedido_completo(nuevo_pedido), None, 201
 
-
 def modificar_pedido(
     pedido_id: int, sector_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
     """Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción)"""
@@ -143,27 +138,22 @@ def modificar_pedido(
     if not pedido:
         return None, "El pedido no existe.", 404
     #Validar que el sector este activo
-    sector = db.session.get(Sector, sector_id)
-    if sector is None or not sector.activo:
-        return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409    
     if pedido.sector_id != sector_id:
         return None, "No tiene permisos para modificar un pedido de otro sector.", 403
-
-    mensaje = _persona_ya_solicitada(comidas_data, f_desde, f_hasta, excluir_id=pedido_id)
-    if mensaje:
-        return None, mensaje, 409
     # Regla: Solo puede modificarse un pedido en estado 'confirmado'
     if pedido.estado != EstadoPedidoEnum.confirmado:
-        return (
-            None,
-            f"El pedido no puede modificarse porque ya se encuentra en estado '{pedido.estado.value}'.",
-            409,
-        )
+        return (None,
+                f"El pedido no puede modificarse porque ya se encuentra en estado '{pedido.estado.value}'.",
+                409,
+            )
 
+    sector = db.session.get(Sector, sector_id)
+    if sector is None or not sector.activo:
+            return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409    
+    
     f_desde = datos["fecha_desde"]
     f_hasta = datos["fecha_hasta"]
     comidas_data = datos["comidas"]
-
     # Validar que si cambiaron las fechas no colisione con otro pedido del sector
     if _hay_conflicto_fechas(sector_id, f_desde, f_hasta, excluir_id=pedido_id):
         return None, "El nuevo rango de fechas entra en conflicto con otro pedido del sector.", 409
@@ -172,6 +162,10 @@ def modificar_pedido(
     personas_dict, error, status = _validar_personas(comidas_data, sector_id)
     if error:
         return None, error, status
+    #Validar duplicados
+    mensaje = _persona_ya_solicitada(comidas_data, f_desde, f_hasta, excluir_id=pedido_id)
+    if mensaje:
+        return None, mensaje, 409
     # Actualizar cabecera
     pedido.periodicidad = datos["periodicidad"]
     pedido.fecha_desde = f_desde
