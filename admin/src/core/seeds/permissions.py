@@ -16,7 +16,12 @@ def seed_permissions():
         "sector_update",
         "sector_destroy",
         # Menú y configuración
-        "menu_type_index",
+        "menu_type_index",      
+        "menu_type_show",       # CRUD admin
+        "menu_type_new",
+        "menu_type_update",
+        "menu_type_destroy",
+        "configuration_show",
         "configuration_show",
         "setting_index",
         "setting_update",
