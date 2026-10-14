@@ -10,7 +10,7 @@ from src.core.models.DetalleEntrega import DetalleEntrega
 from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
 from src.core.models.Entrega import Entrega
 from src.core.models.Personal import Personal
-from src.core.models.TipoMenu import TipoMenu# para serializar_entrega y resumen_entregas
+from src.core.models.TipoMenu import TipoMenu
 from src.core.services.comidas_autorizadas_service import (
                                                             consulta_comidas_autorizadas,
                                                             serializar_persona)
@@ -81,7 +81,8 @@ class EntregaService:
         if sin_autorizacion:
             nombres = EntregaService._nombres(personas, sin_autorizacion)
             return (None,
-                    f"Sin autorización vigente para {tipo_comida.value} del {hoy.isoformat()}: {nombres}.",
+                    f"Sin autorización vigente para {tipo_comida.value} "
+                    f"del {hoy.isoformat()}: {nombres}.",
                     400)
 
         ya_entregadas = [pid for pid in personas_ids if pid not in pendientes]

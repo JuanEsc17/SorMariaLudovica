@@ -2,7 +2,7 @@
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import comidas_autorizadas_service as service
-# de src/web/decorators/auth.py importamos la funcion api_permiso_requerido para proteger los endpoints de la API
+# de src/web/decorators/auth.py 
 from src.web.handlers import errors
 from src.web.decorators.auth import api_permiso_requerido
 from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
@@ -36,7 +36,8 @@ def listar_comidas_autorizadas():
 
     filas = service.buscar_comidas_autorizadas(**filtros)
     current_app.logger.info(
-        "Usuario %s consultó comidas autorizadas (%s resultados)", g.usuario.id, len(filas)
+        "Usuario %s consultó comidas autorizadas (%s resultados)",
+          g.usuario.id, len(filas)
     )
 
     filtros_respuesta = {

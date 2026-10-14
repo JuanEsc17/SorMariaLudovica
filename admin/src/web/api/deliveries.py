@@ -8,8 +8,8 @@ from src.core.services.entrega_service import EntregaService
 from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido
 from src.web.handlers import errors
 # de validacion y serializacion de entregas
-from src.web.validators.deliveries import (validar_filtros_listado, 
-                                            validar_nueva_entrega, 
+from src.web.validators.deliveries import (validar_filtros_listado,
+                                            validar_nueva_entrega,
                                             validar_filtros_resumen)
 
 bp = Blueprint("deliveries", __name__)
@@ -28,7 +28,9 @@ def listar_entregas():
     Respuesta: {"items", "total", "page", "pages", "per_page"}.
     """
     fecha_por_defecto = date.today() if g.usuario.rol.nombre == SECTOR_COMEDOR else None
-    filtros, paginacion, errores_validacion = validar_filtros_listado(request.args, fecha_por_defecto)
+    filtros, paginacion, errores_validacion = validar_filtros_listado(
+                                                                    request.args,
+                                                                     fecha_por_defecto)
     if errores_validacion:
         return errors.bad_request(description="Filtros de búsqueda inválidos.",
                                   details=errores_validacion)

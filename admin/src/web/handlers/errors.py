@@ -1,7 +1,8 @@
 """Módulo de manejo de errores HTTP para la aplicación Flask.
-Proporciona funciones para generar respuestas"""
+Proporciona funciones para generar respuestas HTTP con códigos de estado y mensajes de error apropiados."""
 from dataclasses import dataclass
 from flask import render_template, request, jsonify
+
 
 @dataclass
 class HTTPError:
@@ -9,6 +10,7 @@ class HTTPError:
     code: int
     message: str
     description: str
+
 
 def _build_error_response(code, message, description, details=None):
     """
@@ -25,7 +27,6 @@ def _build_error_response(code, message, description, details=None):
     return render_template('error.html', error=error_info), code
 
 
-
 def not_found(error=None, description='La pagina solicitada no existe.', details=None):
     """Respuesta 404 cuando la ruta no existe."""
     return _build_error_response(404, 'Pagina no encontrada', description, details)
@@ -38,7 +39,9 @@ def unauthorized(error=None, description='Debe iniciar sesion o el token es inva
 
 def internal_server_error(error=None):
     """Respuesta 500 cuando ocurre un error inesperado en el servidor."""
-    return _build_error_response(500, 'Error interno del servidor', 'Ocurrio un error inesperado en el servidor.')
+    return _build_error_response(500,
+                                  'Error interno del servidor',
+                                    'Ocurrio un error inesperado en el servidor.')
 
 
 def forbidden(error=None, description='No tenes permiso para acceder a esta pagina.', details=None):
@@ -53,7 +56,9 @@ def bad_request(error=None, description='Los datos enviados no son validos.', de
 
 def method_not_allowed(error=None):
     """Respuesta 405 cuando el metodo HTTP no esta permitido en la ruta."""
-    return _build_error_response(405, 'Metodo no permitido', 'El metodo HTTP no esta permitido en esta ruta.')
+    return _build_error_response(405,
+                                  'Metodo no permitido',
+                                    'El metodo HTTP no esta permitido en esta ruta.')
 
 
 def conflict(error=None, description='El recurso entra en conflicto con el estado actual.'):

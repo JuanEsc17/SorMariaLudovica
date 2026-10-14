@@ -18,15 +18,14 @@ JEFE_SERVICIO = "Jefe de Servicio"
 
 def get_current_user() -> Usuario | None:
     """Devuelve el usuario de la sesión, recargado desde la base (cacheado por request)."""
-    
     if not hasattr(g, "current_user"):
         user_id = session.get("user_id")
         g.current_user = db.session.get(Usuario, user_id) if user_id else None
     return g.current_user
 
+
 def _sesion_invalida():
     """Limpia la sesión y redirige al login con mensaje de advertencia."""
-    
     session.clear()
     flash("Debe iniciar sesión para acceder al panel de administración.", "warning")
     return redirect(url_for("admin_auth.login"))
@@ -63,6 +62,7 @@ def permission_required(permiso: str):
             return f(*args, **kwargs)
         return wrapper
     return decorator
+
 
 def api_permiso_requerido(permiso: str):
     """
