@@ -20,4 +20,5 @@ def api_menu_types():
         - Lista de tipos de menu
     """
     menu_types = obtener_tipo_menues()
+    current_app.logger.info("Usuario %s consultó los tipos de menú", g.usuario.id)
     return jsonify([p.to_dict() for p in menu_types])

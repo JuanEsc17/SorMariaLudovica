@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from flask import render_template, request, jsonify
+from flask import render_template, request, jsonify,current_app
 
 @dataclass
 class HTTPError:
@@ -12,6 +12,11 @@ def _build_error_response(code, message, description, details=None):
     Funcion auxiliar: si la ruta empieza con '/api/', retorna JSON.
     Si no, renderiza la vista de error HTML.
     """
+    if code >= 500:
+        current_app.logger.error("Error %s en %s: %s", code, request.path, description)
+    elif code in (401, 403):
+        current_app.logger.warning("Acceso denegado (%s) en %s", code, request.path) 
+           
     if request.path.startswith('/api/'):
         body = {"code": code, "message": message, "description": description}
         if details:
