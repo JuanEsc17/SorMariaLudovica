@@ -102,7 +102,7 @@ def autorizar_pedido(
     pedido_id: int, usuario_id: int, decisiones: Dict[int, bool]
 ) -> Tuple[Optional[dict], Optional[str], int]:
     """Autoriza nominadamente un pedido indicando las decisiones por comensal y comida."""
-    pedido = db.session.get(Pedido, pedido_id)
+    pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
         return None, "El pedido no existe.", 404
 
@@ -154,7 +154,7 @@ def rechazar_pedido(
     pedido_id: int, usuario_id: int, motivo: Optional[str] = None
 ) -> Tuple[Optional[dict], Optional[str], int]:
     """Rechaza completamente un pedido impidiendo su posterior entrega en el comedor."""
-    pedido = db.session.get(Pedido, pedido_id)
+    pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
         return None, "El pedido no existe.", 404
 

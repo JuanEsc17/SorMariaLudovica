@@ -1,5 +1,5 @@
 """Controlador de la aplicación privada: módulo de sectores."""
-from flask import Blueprint, render_template, request, flash, redirect, url_for
+from flask import Blueprint, render_template, request, flash, redirect, url_for, current_app
 from src.core.services.sector_service import listar_sectores
 from src.core import obtener_jefes_servicio
 from src.core.services.sector_service import eliminar_o_desactivar_sector
@@ -7,7 +7,7 @@ from src.core.database import db
 from src.core.models.Sector import Sector
 from src.core.models.Usuario import Usuario
 from src.core.models.Rol import Rol
-from src.web.decorators.auth import permission_required
+from src.web.decorators.auth import permission_required, get_current_user
 from src.core.services.sector_service import actualizar_sector, crear_sector
 
 #todo el CRUD de sectores, listado, creación, edición, eliminación
@@ -49,6 +49,9 @@ def index():
 
     #4. Obtener listas para combos
     jefes = obtener_jefes_servicio()
+
+    user = get_current_user()
+    current_app.logger.info("Usuario %s consultó los sectores", user.id)
 
     return render_template(
         "sectores/index.html",
@@ -106,10 +109,12 @@ def actualizar(id):
 
     # Regla: No desactivar si tiene usuarios activos asignados
     if not activo and any(u.activo for u in sector.usuarios):
+        current_app.logger.warning("Intento fallido de desactivar sector %s con usuarios activos", id)
         flash("No se puede desactivar el sector porque tiene usuarios activos asignados.", "error")
         return redirect(url_for("sectores.editar", id=id))
 
     actualizar_sector(sector, nombre, descripcion, activo, jefes_ids)
+    current_app.logger.info("Sector %s actualizado por el usuario %s", sector.id, get_current_user().id)
     flash(f"Sector '{sector.nombre}' actualizado con éxito.", "exito")
     return redirect(url_for("sectores.index"))
 
@@ -118,10 +123,13 @@ def actualizar(id):
 @permission_required("sector_destroy")
 def eliminar(id):
     """Elimina o desactiva un sector si tiene dependencias."""
+    user = get_current_user()
     exito, mensaje = eliminar_o_desactivar_sector(id)
     if exito:
+        current_app.logger.info("Usuario %s eliminó/desactivó sector %s: %s", user.id, id, mensaje)
         flash(mensaje, "success")
     else:
+        current_app.logger.warning("Fallo al eliminar/desactivar sector %s: %s", id, mensaje)
         flash(mensaje, "error")
     return redirect(url_for("sectores.index")) 
 
@@ -150,6 +158,7 @@ def crear():
     existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre)).first()
 
     if existente:
+        current_app.logger.warning("Intento de crear sector duplicado: %s", nombre)
         flash("Ya existe otro sector con ese nombre", "error")
         return redirect(url_for("sectores.nuevo"))
     
@@ -160,6 +169,9 @@ def crear():
         activo=activo,
         jefes_ids=jefes_ids,
     )
+
+    user = get_current_user()
+    current_app.logger.info("Usuario %s creó el sector: %s", user.id, sector.id)
 
     flash(f'Sector {sector.nombre} creado exitosamente', "exito")
     return redirect(url_for("sectores.index"))

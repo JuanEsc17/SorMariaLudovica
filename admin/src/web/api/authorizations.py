@@ -2,7 +2,7 @@
 from flask import Blueprint, g,jsonify, request
 
 from src.core.services import authorization_service
-from src.core.validators.authorization_validator import (
+from src.web.validators.authorization_validator import (
     validar_filtros_autorizacion,
     validar_payload_autorizacion,
     validar_payload_rechazo,

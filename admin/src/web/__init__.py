@@ -6,15 +6,18 @@ from .config import config
 from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes,perfil
 from src.core.database import db, create_tables
-from src.web.decorators.auth import get_current_user
+from src.web.decorators.auth import get_current_user, login_required
 from src.web.api.auth import bp as auth_bp
 from flask_session import Session
+from src.web.config_logs import configurar_logging
 
 session_ext = Session()
 
 def create_app(env="development", static_folder="../../static"):
     app = Flask(
         __name__, static_folder=static_folder)
+
+    configurar_logging(app)
 
     app.json.sort_keys = False  # para que no ordene las llaves del json alfabeticamente y las deje en el orden que las ponemos
 
@@ -29,6 +32,7 @@ def create_app(env="development", static_folder="../../static"):
     register_maintenance(app)
 
     @app.route('/')
+    @login_required
     def home():
         return render_template('home.html')
 
