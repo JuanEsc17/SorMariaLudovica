@@ -243,3 +243,31 @@ def delete_personnel(personnel_id: int, current_user: any = None) -> tuple[bool,
         db.session.delete(persona)
         db.session.commit()
         return True, "Persona eliminada físicamente de la base de datos.", 200
+
+
+def import_personnel_from_csv(csv_reader, current_user: any = None) -> tuple[int, list[str]]:
+    """Procesa un lector CSV para la carga masiva de personal."""
+    exitosos = 0
+    errores = []
+
+    for index, row in enumerate(csv_reader, start=1):
+        # Mapeo y limpio las columnas esperadas en el csv.
+        data = {
+            "dni": row.get("dni", "").strip(),
+            "nombre": row.get("nombre", "").strip(),
+            "apellido": row.get("apellido", "").strip(),
+            "tipo_personal_id": int(row["tipo_personal_id"]) if row.get("tipo_personal_id") else None,
+            "sector_id": int(row["sector_id"]) if row.get("sector_id") else None,
+            "tipo_menu_id": int(row["tipo_menu_id"]) if row.get("tipo_menu_id") else None,
+        }
+
+        # Reutilizo la función create_personnel existente para aplicar las validaciones de negocio.
+        _, service_errors = create_personnel(data)
+
+        if service_errors:
+            # Si hay errores de validación, los guardo detallando la fila y el DNI.
+            errores.append(f"Fila {index} (DNI {data.get('dni')}): {', '.join(service_errors)}") 
+        else:
+            exitosos += 1
+
+    return exitosos, errores

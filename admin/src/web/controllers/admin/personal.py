@@ -7,6 +7,8 @@ from ....core.models.TipoMenu import TipoMenu
 from sqlalchemy import select
 from ....core.database import db
 from ....web.api.auth import obtener_usuario_desde_peticion
+import io
+import csv
 
 bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 
@@ -215,3 +217,46 @@ def detalle(id):
         return redirect(url_for("personal.index"))
 
     return render_template("personal/detalle.html", persona=persona)
+
+
+
+@bp.route("/importar", methods=["GET", "POST"])
+def importar_csv():
+    """Muestra el formulario de importación masiva y procesa el archivo CSV."""
+    current_user = obtener_usuario_desde_peticion()
+
+    if request.method == "POST":
+        if "file" not in request.files:
+            flash("No se a seleccionado ningun archivo.", "error")
+            return redirect(request.url)
+
+        file = request.files["file"]
+
+        if file.filename == "":
+            flash("El archivo seleccionado nop tiene nombre.", "error")
+            return redirect(request.url)
+
+        if not file.filename.endswith(".csv"):
+            flash("El archivo debe tener extensión .csv", "error")
+            return redirect(request.url)
+
+        try:
+            # Leer el archivo decodificando a utf-8
+            stream = io.TextIOWrapper(file.stream, encoding="utf-8")
+            csv_reader = csv.DictReader(stream)
+            
+            # Llamamos al servicio encargado de procesar las filas del CSV
+            exitosos, errores = personnel_services.import_personnel_from_csv(csv_reader, current_user=current_user)
+            
+            if exitosos > 0:
+                flash(f"Se importaron {exitosos} registros correctamente.", "success")
+            if errores:
+                for err in errores:
+                    flash(err, "error")
+                    
+        except Exception as e:
+            flash(f"Ocurrió un error al procesar el archivo CSV: {str(e)}", "error")
+
+        return redirect(url_for("personal.index"))
+
+    return render_template("personal/importar.html")

@@ -5,9 +5,14 @@
 {% block titulo_pagina %}Gestión de personal{% endblock %}
 
 {% block acciones %}
-<a href="{{ url_for('personal.nuevo') }}" class="btn btn--primary">
-    + Nuevo Personal
-</a>
+<div style="display: flex; gap: .5rem;">
+    <a href="{{ url_for('personal.importar_csv') }}" class="btn">
+        Importar CSV
+    </a>
+    <a href="{{ url_for('personal.nuevo') }}" class="btn btn--primary">
+        + Nuevo Personal
+    </a>
+</div>
 {% endblock %}
 
 {% block contenido %}
