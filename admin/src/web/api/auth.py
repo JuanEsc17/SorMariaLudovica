@@ -66,12 +66,18 @@ def api_login():
     }), 200
 
 
+
 @bp.route("/logout", methods=["POST"])
 def api_logout():
     """POST /api/auth/logout - Cerrar sesión en el cliente."""
+    current_app.logger.info(
+        "Solicitud de cierre de sesión de la API recibida."
+    )
+
     return jsonify({
         "message": "Cierre de sesión exitoso. Elimine el token de acceso."
     }), 200
+
 
 
 @bp.route("/me", methods=["GET"])
@@ -80,6 +86,9 @@ def api_me():
     user = obtener_usuario_desde_peticion()
 
     if not user or not user.activo:
+        current_app.logger.warning(
+            "Acceso no autenticado o con token inválido a /api/auth/me."
+        )
         return jsonify({"error": "No autenticado o token inválido"}), 401
 
     return jsonify({
