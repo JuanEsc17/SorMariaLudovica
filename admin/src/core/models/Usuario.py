@@ -35,9 +35,6 @@ class Usuario(BaseModel):
     rol: Mapped["Rol"] = relationship(back_populates="usuarios")
     sector: Mapped[Optional["Sector"]] = relationship(back_populates="usuarios")
 
-    def tiene_permiso(self, nombre: str) -> bool:
-        """Indica si el rol del usuario incluye el permiso indicado."""
-        return any(p.nombre == nombre for p in self.rol.permisos)
 
     @property
     def es_administrador(self) -> bool:
