@@ -1,8 +1,11 @@
+"""Módulo de manejo de errores HTTP para la aplicación Flask.
+Proporciona funciones para generar respuestas"""
 from dataclasses import dataclass
 from flask import render_template, request, jsonify
 
 @dataclass
 class HTTPError:
+    """Clase para representar un error HTTP con código, mensaje y descripción."""
     code: int
     message: str
     description: str
@@ -22,27 +25,37 @@ def _build_error_response(code, message, description, details=None):
     return render_template('error.html', error=error_info), code
 
 
-def not_found(error=None):
-    """Respuesta 404 cuando la ruta no existe."""
-    return _build_error_response(404, 'Pagina no encontrada', 'La pagina solicitada no existe.')
 
-def unauthorized(error=None):
-    """Respuesta 401 cuando el usuario no esta autenticado o no tiene permisos para acceder a un recurso."""
-    return _build_error_response(401, 'No autorizado', 'No tenes permiso para acceder a esta pagina.')
+def not_found(error=None, description='La pagina solicitada no existe.', details=None):
+    """Respuesta 404 cuando la ruta no existe."""
+    return _build_error_response(404, 'Pagina no encontrada', description, details)
+
+
+def unauthorized(error=None, description='Debe iniciar sesion o el token es invalido o expiro.'):
+    """Respuesta 401 cuando el usuario no está autenticado o el token no es válido."""
+    return _build_error_response(401, 'No autorizado', description)
+
 
 def internal_server_error(error=None):
     """Respuesta 500 cuando ocurre un error inesperado en el servidor."""
     return _build_error_response(500, 'Error interno del servidor', 'Ocurrio un error inesperado en el servidor.')
 
-def forbidden(error=None):
+
+def forbidden(error=None, description='No tenes permiso para acceder a esta pagina.', details=None):
     """Respuesta 403 cuando el usuario no tiene permisos para acceder a un recurso."""
-    return _build_error_response(403, 'Prohibido', 'No tenes permiso para acceder a esta pagina.')
+    return _build_error_response(403, 'Prohibido', description, details)
+
 
 def bad_request(error=None, description='Los datos enviados no son validos.', details=None):
+    """Respuesta 400 cuando la solicitud es invalida o los datos enviados no son validos."""
     return _build_error_response(400, 'Solicitud invalida', description, details)
 
+
 def method_not_allowed(error=None):
+    """Respuesta 405 cuando el metodo HTTP no esta permitido en la ruta."""
     return _build_error_response(405, 'Metodo no permitido', 'El metodo HTTP no esta permitido en esta ruta.')
 
+
 def conflict(error=None, description='El recurso entra en conflicto con el estado actual.'):
+    """Respuesta 409 cuando el recurso entra en conflicto con el estado actual."""
     return _build_error_response(409, 'Conflicto', description)

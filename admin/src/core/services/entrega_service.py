@@ -10,8 +10,10 @@ from src.core.models.DetalleEntrega import DetalleEntrega
 from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
 from src.core.models.Entrega import Entrega
 from src.core.models.Personal import Personal
-from src.core.models.TipoMenu import TipoMenu # para serializar_entrega y resumen_entregas
-from src.core.services.comidas_autorizadas_service import consulta_comidas_autorizadas, serializar_persona
+from src.core.models.TipoMenu import TipoMenu# para serializar_entrega y resumen_entregas
+from src.core.services.comidas_autorizadas_service import (
+                                                            consulta_comidas_autorizadas,
+                                                            serializar_persona)
 # para obtener el valor de elementos_por_pagina en listar_entregas
 from src.core import obtener_configuracion_sistema
 
@@ -28,7 +30,7 @@ class EntregaService:
         )
 
     @staticmethod
-    def registrar_entrega( # para el endpoint POST /api/deliveries
+    def registrar_entrega(# para el endpoint POST /api/deliveries
         usuario_id: int,
         tipo_comida: TipoComidaEnum,
         personas_ids: List[int],
@@ -78,7 +80,9 @@ class EntregaService:
         sin_autorizacion = [pid for pid in personas_ids if pid not in con_autorizacion]
         if sin_autorizacion:
             nombres = EntregaService._nombres(personas, sin_autorizacion)
-            return None, f"Sin autorización vigente para {tipo_comida.value} del {hoy.isoformat()}: {nombres}.", 400
+            return (None,
+                    f"Sin autorización vigente para {tipo_comida.value} del {hoy.isoformat()}: {nombres}.",
+                    400)
 
         ya_entregadas = [pid for pid in personas_ids if pid not in pendientes]
         if ya_entregadas:
@@ -101,7 +105,7 @@ class EntregaService:
         return entrega, None, 201
 
     @staticmethod
-    def listar_entregas( # para el endpoint GET /api/deliveries
+    def listar_entregas(# para el endpoint GET /api/deliveries
         fecha=None, sector_id=None, tipo_comida=None, page: int = 1, per_page: Optional[int] = None
     ) -> Tuple[List[Entrega], int, int]:
         """
@@ -184,7 +188,11 @@ class EntregaService:
         # Se muestran todas las comidas pedidas aunque tengan 0 autorizadas
         comidas = [tipo_comida] if tipo_comida else list(TipoComidaEnum)
         por_comida = {
-            comida: {"tipo_comida": comida.value, "autorizadas": 0, "entregadas": 0, "pendientes": 0, "por_menu": []}
+            comida: {"tipo_comida": comida.value,
+                      "autorizadas": 0,
+                        "entregadas": 0,
+                          "pendientes": 0,
+                            "por_menu": []}
             for comida in comidas
         }
         for comida, menu_id, menu_nombre, autorizadas, entregadas in filas:

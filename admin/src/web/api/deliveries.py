@@ -8,12 +8,15 @@ from src.core.services.entrega_service import EntregaService
 from src.web.decorators.auth import SECTOR_COMEDOR, api_permiso_requerido
 from src.web.handlers import errors
 # de validacion y serializacion de entregas
-from src.web.validators.deliveries import validar_filtros_listado, validar_nueva_entrega, validar_filtros_resumen
+from src.web.validators.deliveries import (validar_filtros_listado, 
+                                            validar_nueva_entrega, 
+                                            validar_filtros_resumen)
 
 bp = Blueprint("deliveries", __name__)
 
 
-@bp.route("/", methods=["GET"], strict_slashes=False) # para el endpoint GET /api/deliveries
+@bp.route("/", methods=["GET"], strict_slashes=False)
+# para el endpoint GET /api/deliveries
 @api_permiso_requerido("delivery_index")
 def listar_entregas():
     """
@@ -27,7 +30,8 @@ def listar_entregas():
     fecha_por_defecto = date.today() if g.usuario.rol.nombre == SECTOR_COMEDOR else None
     filtros, paginacion, errores_validacion = validar_filtros_listado(request.args, fecha_por_defecto)
     if errores_validacion:
-        return errors.bad_request(description="Filtros de búsqueda inválidos.", details=errores_validacion)
+        return errors.bad_request(description="Filtros de búsqueda inválidos.",
+                                  details=errores_validacion)
 
     entregas, total, per_page = EntregaService.listar_entregas(**filtros, **paginacion)
     pages = (total + per_page - 1) // per_page if total else 1
@@ -40,7 +44,9 @@ def listar_entregas():
         "per_page": per_page,
     }), 200
 
-@bp.route("/", methods=["POST"], strict_slashes=False) # para el endpoint POST /api/deliveries
+
+@bp.route("/", methods=["POST"], strict_slashes=False)
+# para el endpoint POST /api/deliveries
 @api_permiso_requerido("delivery_new")
 def registrar_entrega():
     """
@@ -60,7 +66,9 @@ def registrar_entrega():
     """
     datos, errores_validacion = validar_nueva_entrega(request.get_json(silent=True))
     if errores_validacion:
-        return errors.bad_request(description="Datos de la entrega inválidos.", details=errores_validacion)
+        return errors.bad_request(
+            description="Datos de la entrega inválidos.",
+            details=errores_validacion)
 
     entrega, mensaje_error, status = EntregaService.registrar_entrega(
         usuario_id=g.usuario.id,
@@ -78,7 +86,9 @@ def registrar_entrega():
     current_app.logger.info("Usuario %s registró la entrega %s", g.usuario.id, entrega.id)
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 201
 
-@bp.route("/<int:delivery_id>", methods=["GET"]) # para el endpoint GET /api/deliveries/<id>
+
+@bp.route("/<int:delivery_id>", methods=["GET"])
+# para el endpoint GET /api/deliveries/<id>
 @api_permiso_requerido("delivery_show")
 def obtener_entrega(delivery_id):
     """
@@ -94,7 +104,9 @@ def obtener_entrega(delivery_id):
 
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 200
 
-@bp.route("/summary", methods=["GET"]) # para el endpoint GET /api/deliveries/summary
+
+@bp.route("/summary", methods=["GET"])
+# para el endpoint GET /api/deliveries/summary
 @api_permiso_requerido("delivery_summary")
 def resumen_entregas():
     """
@@ -108,7 +120,8 @@ def resumen_entregas():
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
-        return errors.bad_request(description="Filtros del resumen inválidos.", details=errores_validacion)
+        return errors.bad_request(description="Filtros del resumen inválidos.",
+                                   details=errores_validacion)
 
     resumen = EntregaService.resumen_entregas(**filtros)
     current_app.logger.info("Usuario %s consultó el resumen de entregas %s", g.usuario.id, filtros)

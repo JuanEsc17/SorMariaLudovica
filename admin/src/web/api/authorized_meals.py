@@ -31,7 +31,8 @@ def listar_comidas_autorizadas():
     filtros, errores_validacion = validar_filtros(request.args)
     if errores_validacion:
         current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
-        return errors.bad_request(description="Filtros de búsqueda inválidos.", details=errores_validacion)
+        return errors.bad_request(description="Filtros de búsqueda inválidos.",
+                                   details=errores_validacion)
 
     filas = service.buscar_comidas_autorizadas(**filtros)
     current_app.logger.info(
