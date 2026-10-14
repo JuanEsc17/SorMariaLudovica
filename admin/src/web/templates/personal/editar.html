@@ -1,0 +1,89 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Editar Personal{% endblock %}
+
+{% block titulo_pagina %}Editar Integrante del Personal{% endblock %}
+
+{% block contenido %}
+<section class="panel" style="max-width: 600px; margin: 0 auto;">
+    
+    <!-- Mostrar mensajes de error si los hay -->
+    {% if errors %}
+    <div style="background-color: #fed7d7; color: #9b2c2c; padding: 1rem; border-radius: 4px; margin-bottom: 1.5rem;">
+        <strong>Por favor, corrija los siguientes errores:</strong>
+        <ul style="margin: 0.5rem 0 0 1.2rem;">
+            {% for error in errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" style="display: flex; flex-direction: column; gap: 1.2rem;">
+        
+        <!-- Campo: DNI -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            DNI *
+            <input type="text" name="dni" value="{{ form_data.dni if form_data else persona.dni }}" required style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+        </label>
+
+        <!-- Campo: Nombre -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Nombre *
+            <input type="text" name="nombre" value="{{ form_data.nombre if form_data else persona.nombre }}" required style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+        </label>
+
+        <!-- Campo: Apellido -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Apellido *
+            <input type="text" name="apellido" value="{{ form_data.apellido if form_data else persona.apellido }}" required style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+        </label>
+
+        <!-- Campo: Tipo de Personal -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Tipo de Personal *
+            <select name="tipo_personal_id" required style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+                <option value="">Seleccione un tipo...</option>
+                {% for tipo in tipos_personal %}
+                <option value="{{ tipo.id }}" {% if (form_data and form_data.tipo_personal_id|string == tipo.id|string) or (not form_data and persona.tipo_personal_id == tipo.id) %}selected{% endif %}>
+                    {{ tipo.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <!-- Campo: Sector -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Sector (Obligatorio para Personal Fijo)
+            <select name="sector_id" style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+                <option value="">Sin sector (Residentes o N/A)</option>
+                {% for sector in sectores %}
+                <option value="{{ sector.id }}" {% if (form_data and form_data.sector_id|string == sector.id|string) or (not form_data and persona.sector_id == sector.id) %}selected{% endif %}>
+                    {{ sector.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <!-- Campo: Tipo de Menú Predeterminado -->
+        <label style="display: flex; flex-direction: column; gap: 0.4rem; font-weight: 500;">
+            Tipo de Menú Predeterminado *
+            <select name="tipo_menu_id" required style="padding: 0.5rem; border-radius: 4px; border: 1px solid #cbd5e0;">
+                <option value="">Seleccione un menú...</option>
+                {% for menu in tipos_menu %}
+                <option value="{{ menu.id }}" {% if (form_data and form_data.tipo_menu_id|string == menu.id|string) or (not form_data and persona.tipo_menu_id == menu.id) %}selected{% endif %}>
+                    {{ menu.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <!-- Botones de Acción -->
+        <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+            <button type="submit" class="btn btn--primary" style="padding: 0.6rem 1.2rem;">Guardar Cambios</button>
+            <a href="{{ url_for('personal.index') }}" class="btn" style="padding: 0.6rem 1.2rem; text-decoration: none; display: inline-flex; align-items: center;">Cancelar</a>
+        </div>
+
+    </form>
+</section>
+{% endblock %}

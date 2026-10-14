@@ -1,7 +1,9 @@
 from typing import List, Optional
-from src.core.database import db
-from src.core.models import Personal, TipoPersonal, DetallePedido, Entrega
-from src.core.models.Personal import Personal
+from ...core.database import db
+from ...core.models.Personal import Personal
+from ...core.models.TipoPersonal import TipoPersonal
+from ...core.models.DetallePedido import DetallePedido
+from ...core.models.Entrega import Entrega
 from sqlalchemy import or_, select, exists
 
 def list_all_personnel(filters: dict[str, any], current_user: any = None) -> tuple[List[Personal], int]:
