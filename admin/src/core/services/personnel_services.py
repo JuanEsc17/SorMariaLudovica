@@ -1,7 +1,9 @@
 from typing import List, Optional
-from src.core.database import db
-from src.core.models import Personal, TipoPersonal, DetallePedido, Entrega
-from src.core.models.Personal import Personal
+from ...core.database import db
+from ...core.models.Personal import Personal
+from ...core.models.TipoPersonal import TipoPersonal
+from ...core.models.DetallePedido import DetallePedido
+from ...core.models.Entrega import Entrega
 from sqlalchemy import or_, select, exists
 
 def list_all_personnel(filters: dict[str, any], current_user: any = None) -> tuple[List[Personal], int]:
@@ -21,15 +23,16 @@ def list_all_personnel(filters: dict[str, any], current_user: any = None) -> tup
         )
 
     # Filtros dinámicos de búsqueda.
-    if filters.get("dni"):
-        query = query.where(Personal.dni.ilike(f"%{filters['dni']}%"))
-    if filters.get("nombre"):
+    if filters.get("q"):
+        termino = f"%{filters['q']}%"
         query = query.where(
             or_(
-                Personal.nombre.ilike(f"%{filters['nombre']}%"),
-                Personal.apellido.ilike(f"%{filters['nombre']}%")
+                Personal.dni.ilike(termino),
+                Personal.nombre.ilike(termino),
+                Personal.apellido.ilike(termino)
             )
         )
+
     if filters.get("sector_id"):
         query = query.where(Personal.sector_id == filters["sector_id"])
     if filters.get("tipo_personal_id"):
@@ -240,3 +243,31 @@ def delete_personnel(personnel_id: int, current_user: any = None) -> tuple[bool,
         db.session.delete(persona)
         db.session.commit()
         return True, "Persona eliminada físicamente de la base de datos.", 200
+
+
+def import_personnel_from_csv(csv_reader, current_user: any = None) -> tuple[int, list[str]]:
+    """Procesa un lector CSV para la carga masiva de personal."""
+    exitosos = 0
+    errores = []
+
+    for index, row in enumerate(csv_reader, start=1):
+        # Mapeo y limpio las columnas esperadas en el csv.
+        data = {
+            "dni": row.get("dni", "").strip(),
+            "nombre": row.get("nombre", "").strip(),
+            "apellido": row.get("apellido", "").strip(),
+            "tipo_personal_id": int(row["tipo_personal_id"]) if row.get("tipo_personal_id") else None,
+            "sector_id": int(row["sector_id"]) if row.get("sector_id") else None,
+            "tipo_menu_id": int(row["tipo_menu_id"]) if row.get("tipo_menu_id") else None,
+        }
+
+        # Reutilizo la función create_personnel existente para aplicar las validaciones de negocio.
+        _, service_errors = create_personnel(data)
+
+        if service_errors:
+            # Si hay errores de validación, los guardo detallando la fila y el DNI.
+            errores.append(f"Fila {index} (DNI {data.get('dni')}): {', '.join(service_errors)}") 
+        else:
+            exitosos += 1
+
+    return exitosos, errores

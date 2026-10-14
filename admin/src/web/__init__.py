@@ -4,7 +4,7 @@ from src.web.handlers import errors
 from src.web.handlers.mantenimiento import register_maintenance
 from .config import config
 from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries
-from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes
+from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes,perfil
 from src.core.database import db, create_tables
 from src.web.decorators.auth import get_current_user
 from src.web.api.auth import bp as auth_bp
@@ -37,14 +37,14 @@ def create_app(env="development", static_folder="../../static"):
         user = get_current_user()
         return {"tiene_permiso": (lambda p: bool(user and user.tiene_permiso(p)))}
     
-    for modulo in (auth, usuarios, sectores, personal, tipos_menu, ajustes):
+    for modulo in (auth, usuarios, sectores, personal, tipos_menu, ajustes,perfil):
         app.register_blueprint(modulo.bp)
 
     app.register_blueprint(requests.bp, url_prefix="/api/requests")
     app.register_blueprint(authorizations.bp, url_prefix="/api/authorizations") 
     app.register_blueprint(sectors.bp, url_prefix="/api/sectors")
     app.register_blueprint(menu.bp, url_prefix="/api/menu-types")
-    app.register_blueprint(personnel.bp, url_prefix="/api/personnel-types")
+    app.register_blueprint(personnel.bp, url_prefix="/api/personnel")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(cupos.bp, url_prefix="/api/cupos")
     app.register_blueprint(configuration.bp, url_prefix="/api/configuration")

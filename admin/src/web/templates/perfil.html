@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Mi perfil{% endblock %}
+{% block titulo_pagina %}Mi perfil{% endblock %}
+
+{% block contenido %}
+<div class="profile">
+
+    <section class="panel profile__card">
+        <div class="profile__avatar" aria-hidden="true">{{ usuario.nombre[0] }}</div>
+        <h2>{{ usuario.nombre }} {{ usuario.apellido }}</h2>
+        <span class="badge badge--info">{{ usuario.rol.nombre }}</span>
+
+        <dl class="profile__data">
+            <div><dt>Correo electrónico</dt><dd>{{ usuario.email }}</dd></div>
+            <div><dt>DNI</dt><dd>{{ usuario.dni }}</dd></div>
+            <div><dt>Sector</dt><dd>{{ usuario.sector.nombre if usuario.sector else 'No aplica' }}</dd></div>
+            <div><dt>Miembro desde</dt><dd>{{ usuario.fecha_creacion.strftime('%d/%m/%Y') }}</dd></div>
+        </dl>
+    </section>
+
+    <section class="panel">
+        <h2>Cambiar contraseña</h2>
+        <form method="post" action="{{ url_for('perfil.cambiar_password') }}" class="profile__form">
+            <label class="users-field">Contraseña actual
+                <input type="password" name="password_actual" required autocomplete="current-password">
+            </label>
+            <label class="users-field">Nueva contraseña
+                <input type="password" name="password_nueva" required minlength="8" autocomplete="new-password">
+            </label>
+            <label class="users-field">Confirmar nueva contraseña
+                <input type="password" name="password_confirmar" required minlength="8" autocomplete="new-password">
+            </label>
+            <button class="btn btn--primary" type="submit">Actualizar contraseña</button>
+        </form>
+    </section>
+
+</div>
+{% endblock %}
