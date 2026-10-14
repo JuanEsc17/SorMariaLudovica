@@ -19,7 +19,7 @@ def index():
     current_user = obtener_usuario_desde_peticion()
 
     # Obtengo parámetros de la query string (filtros y ordenamiento)
-    q = request.args.get("q", "").strip()
+    q = request.args.get("q", "").strip() # Lo que el usuario escribe en la barra de busqueda.
     sector_id = request.args.get("sector_id", type=int)
     tipo_personal_id = request.args.get("tipo_personal_id", type=int)
     estado_str = request.args.get("estado", "activo")
@@ -37,8 +37,7 @@ def index():
     }
 
     if q:
-        filters["dni"] = q
-        filters["nombre"] = q
+        filters["q"] = q
 
     if sector_id:
         filters["sector_id"] = sector_id

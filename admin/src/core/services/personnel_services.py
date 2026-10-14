@@ -23,15 +23,16 @@ def list_all_personnel(filters: dict[str, any], current_user: any = None) -> tup
         )
 
     # Filtros dinámicos de búsqueda.
-    if filters.get("dni"):
-        query = query.where(Personal.dni.ilike(f"%{filters['dni']}%"))
-    if filters.get("nombre"):
+    if filters.get("q"):
+        termino = f"%{filters['q']}%"
         query = query.where(
             or_(
-                Personal.nombre.ilike(f"%{filters['nombre']}%"),
-                Personal.apellido.ilike(f"%{filters['nombre']}%")
+                Personal.dni.ilike(termino),
+                Personal.nombre.ilike(termino),
+                Personal.apellido.ilike(termino)
             )
         )
+
     if filters.get("sector_id"):
         query = query.where(Personal.sector_id == filters["sector_id"])
     if filters.get("tipo_personal_id"):
