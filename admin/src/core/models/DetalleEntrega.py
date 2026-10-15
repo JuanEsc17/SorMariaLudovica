@@ -31,29 +31,36 @@ class DetalleEntrega(BaseModel):
     # Compatibilidad hacia atrás
     @property
     def delivery_id(self) -> int:
+        """Compatibilidad hacia atrás: devuelve el id de la entrega."""
         return self.entrega_id
 
     @delivery_id.setter
     def delivery_id(self, value: int) -> None:
+        """Compatibilidad hacia atrás: establece el id de la entrega."""
         self.entrega_id = value
 
     @property
     def meal_request_detail_id(self) -> int:
+        """Compatibilidad hacia atrás: devuelve el id del detalle de la solicitud de comida."""
         return self.detalle_pedido_id
 
     @meal_request_detail_id.setter
     def meal_request_detail_id(self, value: int) -> None:
+        """Compatibilidad hacia atrás: establece el id del detalle de la solicitud de comida."""
         self.detalle_pedido_id = value
 
     @property
     def delivery(self):
+        """Compatibilidad hacia atrás: devuelve la entrega asociada."""
         return self.entrega
 
     @property
     def meal_request_detail(self):
+        """Compatibilidad hacia atrás: devuelve el detalle de la solicitud de comida asociada."""
         return self.detalle_pedido
 
     def __repr__(self) -> str:
+        """Representación en cadena del objeto DetalleEntrega."""
         return (
             f"<DetalleEntrega id={self.id} entrega_id={self.entrega_id} "
             f"detalle_pedido_id={self.detalle_pedido_id}>"
