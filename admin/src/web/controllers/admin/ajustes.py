@@ -1,5 +1,5 @@
 """Controlador de la aplicación privada: ajustes del sistema."""
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for,current_app
 
 from src.core.services.ajuste_service import MAX_ITEMS_POR_PAGINA, AjusteService
 from src.web.decorators.auth import permission_required
@@ -25,8 +25,11 @@ def index():
 def actualizar_preferencias():
     """Guarda solo las preferencias de visualización."""
     ok, error = AjusteService.guardar_preferencias(request.form.get("items_por_pagina"))
-    flash("Preferencias guardadas correctamente." if ok else error,
-            "success" if ok else "danger")
+    if ok:
+        current_app.logger.info("Preferencias de visualización actualizadas correctamente.")
+    else:
+        current_app.logger.warning("Error al actualizar preferencias: %s", error)
+    flash("Preferencias guardadas correctamente." if ok else error,"success" if ok else "danger")
     return redirect(url_for("ajustes.index"))
 
 

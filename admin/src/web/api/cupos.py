@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, g
+from flask import Blueprint, request, jsonify, g, current_app
 from src.core.services.cupo_service import CupoService, MAX_POR_PAGINA
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.web.decorators.auth import api_permiso_requerido
@@ -63,10 +63,18 @@ def _sector_propio_obligatorio(usuario):
 def listar_cupos():
     """Lista todos los cupos"""
     usuario =g.usuario
+    current_app.logger.info(
+        "Usuario %s consultó el listado de cupos.",
+        usuario.id,
+    )
 
     sector_propio = _sector_propio_obligatorio(usuario)
     if usuario.rol.nombre == "Jefe de Servicio":
         if sector_propio is None:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar cupos sin tener un sector asignado.",
+                usuario.id,
+            )
             return jsonify({"error": "El usuario no tiene un sector asignado."}), 403
 
     sector_raw = request.args.get("sector")
@@ -90,6 +98,11 @@ def listar_cupos():
 
     if usuario.rol.nombre == "Jefe de Servicio":
         if sector_id is not None and sector_id != sector_propio:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar cupos del sector %s sin autorización.",
+                usuario.id,
+                sector_id,
+            )
             return jsonify({
                 "error": "No tiene permisos para consultar cupos de otro sector."
             }), 403
@@ -112,12 +125,23 @@ def obtener_cupo(id_cupo):
     """Obtiene un cupo por ID respetando los permisos del usuario."""
     usuario = g.usuario
 
+    current_app.logger.info(
+        "Usuario %s consultó el cupo %s.",
+        usuario.id,
+        id_cupo,
+    )
+
     cupo = CupoService.obtener_cupo_por_id(id_cupo)
     if not cupo:
         return jsonify({"error": "Cupo no encontrado."}), 404
 
     if usuario.rol.nombre == "Jefe de Servicio":
         if usuario.sector_id is None or cupo.sector_id != usuario.sector_id:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar el cupo %s sin autorización.",
+                usuario.id,
+                id_cupo,
+            )
             return jsonify({
                 "error": "No tiene permisos para consultar este cupo."
             }), 403
@@ -202,7 +226,6 @@ def actualizar_cupo(id_cupo):
 @bp.route("/<int:id_cupo>", methods=["DELETE"])
 @api_permiso_requerido("cupo_destroy")
 def eliminar_cupo(id_cupo):
-    from flask import g
 
     cupo = CupoService.obtener_cupo_por_id(id_cupo)
 
@@ -215,6 +238,12 @@ def eliminar_cupo(id_cupo):
         usuario.rol.nombre == "Jefe de Servicio"
         or usuario.rol.nombre == "Sector Comedor"
     ):
+        current_app.logger.warning(
+            "Usuario %s, con rol %s, intentó eliminar el cupo %s sin autorización.",
+            usuario.id,
+            usuario.rol.nombre,
+            id_cupo,
+        )
         return jsonify({
             "error": "No tiene permisos para eliminar cupos."
         }), 403

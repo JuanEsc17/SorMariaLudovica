@@ -1,12 +1,13 @@
-from dbm import error
 from typing import Optional
+from flask import current_app
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func
+
 from src.core.database import db
 from src.core.models.Cupo import Cupo
 from src.core.models.Sector import Sector
 from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
-from src.core.models.DetalleEntrega import DetalleEntrega 
-from sqlalchemy import func
+from src.core.models.DetalleEntrega import DetalleEntrega
 
 
 MAX_POR_PAGINA = 25
@@ -100,12 +101,26 @@ class CupoService:
                 tipo_comida=tipo_comida,
                 cantidad=cantidad,
             )
+            
             db.session.add(cupo)
             db.session.commit()
+
+            current_app.logger.info(
+                "Cupo %s creado correctamente para el sector %s, tipo de comida %s.",
+                cupo.id,
+                sector_id,
+                tipo_comida.value,
+            )
+
             return cupo, None, 201
+
 
         except SQLAlchemyError:
             db.session.rollback()
+            current_app.logger.exception(
+                "Error de base de datos al crear un cupo para el sector %s.",
+                sector_id,
+            )
             return None, "No se pudo guardar el cupo.", 500
 
     
@@ -181,7 +196,10 @@ class CupoService:
             )
         except SQLAlchemyError as e:
             db.session.rollback()
-            print(f"Error al consultar entregas: {e}")
+            current_app.logger.exception(
+                "Error al consultar las entregas para actualizar el cupo %s.",
+                id_cupo,
+            )
             return (
                 None,
                 "No se pudieron verificar las comidas entregadas.",
@@ -207,10 +225,18 @@ class CupoService:
             cupo.cantidad = cantidad
 
             db.session.commit()
+            current_app.logger.info(
+                "Cupo %s actualizado correctamente.",
+                cupo.id,
+            )
             return cupo, None, 200
 
         except SQLAlchemyError:
             db.session.rollback()
+            current_app.logger.exception(
+                "Error de base de datos al actualizar el cupo %s.",
+                id_cupo,
+            )
             return None, "No se pudo actualizar el cupo.", 500
     
     @staticmethod
@@ -223,10 +249,18 @@ class CupoService:
         try:
             db.session.delete(cupo)
             db.session.commit()
+            current_app.logger.info(
+                "Cupo %s eliminado correctamente.",
+                id_cupo,
+            )
             return True, None, 200
 
         except SQLAlchemyError:
             db.session.rollback()
+            current_app.logger.exception(
+                "Error de base de datos al eliminar el cupo %s.",
+                id_cupo,
+            )
             return False, (
                 "No se pudo eliminar el cupo. "
                 "Puede estar asociado a otros registros."
