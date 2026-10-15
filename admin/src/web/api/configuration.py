@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, current_app, g
 from src.core.services.ajuste_service import AjusteService
-from src.web.decorators.auth import api_permiso_requerido, get_current_user
+from src.web.decorators.auth import api_permiso_requerido
 
 bp = Blueprint("configuration", __name__)
 

@@ -1,10 +1,7 @@
-from flask import Blueprint, request, jsonify, session, current_app, g
+from flask import Blueprint, request, jsonify, current_app, g
 from src.web.handlers import errors
-from src.core.database import db
-from src.core.models.Sector import Sector
-from src.core.models.Usuario import Usuario
 from src.core import obtener_sectores
-from src.web.decorators.auth import api_permiso_requerido, get_current_user
+from src.web.decorators.auth import api_permiso_requerido
 from src.web.validators.authorization_validator import _es_entero_positivo
 
 bp = Blueprint('sectors', __name__)
