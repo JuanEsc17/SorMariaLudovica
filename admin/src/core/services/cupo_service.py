@@ -1,11 +1,11 @@
-from dbm import error
 from typing import Optional
 from sqlalchemy.exc import SQLAlchemyError
 from src.core.database import db
 from src.core.models.Cupo import Cupo
 from src.core.models.Sector import Sector
-from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
+from src.core.models.DetallePedido import (DetallePedido, TipoComidaEnum, EstadoAutorizacionEnum)
 from src.core.models.DetalleEntrega import DetalleEntrega 
+from src.core.models.Pedido import Pedido, EstadoPedidoEnum
 from sqlalchemy import func
 
 
@@ -110,31 +110,34 @@ class CupoService:
 
     
     @staticmethod
-    def _obtener_entregas_por_fecha(
+    def _obtener_autorizadas_por_fecha(
         sector_id: int,
         tipo_comida: TipoComidaEnum,
     ) -> list[tuple[object, int]]:
         """
-        Obtiene la cantidad de comidas entregadas por fecha,
+        Obtiene la cantidad de comidas autorizadas por fecha,
         para un sector y tipo de comida determinados.
         """
         return (
-            db.session.query(
-                DetallePedido.fecha,
-                func.count(DetalleEntrega.id),
-            )
-            .join(
-                DetalleEntrega,
-                DetalleEntrega.detalle_pedido_id == DetallePedido.id,
-            )
-            .filter(
-                DetallePedido.sector_id == sector_id,
-                DetallePedido.tipo_comida == tipo_comida,
-            )
-            .group_by(DetallePedido.fecha)
-            .order_by(DetallePedido.fecha)
-            .all()
+        db.session.query(
+            DetallePedido.fecha,
+            func.count(DetallePedido.id),
         )
+        .join(
+            Pedido,
+            Pedido.id == DetallePedido.pedido_id,
+        )
+        .filter(
+            DetallePedido.sector_id == sector_id,
+            DetallePedido.tipo_comida == tipo_comida,
+            DetallePedido.estado_autorizacion
+            == EstadoAutorizacionEnum.autorizada,
+            Pedido.estado == EstadoPedidoEnum.autorizado,
+        )
+        .group_by(DetallePedido.fecha)
+        .order_by(DetallePedido.fecha)
+        .all()
+    )
     
     @staticmethod
     def actualizar_cupo(
@@ -174,27 +177,28 @@ class CupoService:
                 409,
             )
 
-        # Verificar las entregas registradas para cada fecha.
+        # Verificar las comidas autorizadas para cada fecha.
         try:
-            entregas_por_fecha = CupoService._obtener_entregas_por_fecha(
+            autorizadas_por_fecha = (
+                CupoService._obtener_autorizadas_por_fecha(
                 sector_id, tipo_comida
             )
-        except SQLAlchemyError as e:
+            )
+        except SQLAlchemyError:
             db.session.rollback()
-            print(f"Error al consultar entregas: {e}")
             return (
                 None,
-                "No se pudieron verificar las comidas entregadas.",
+                "No se pudieron verificar las comidas autorizadas.",
                 500,
             )
 
-        for fecha, total_entregado in entregas_por_fecha:
-            if cantidad < total_entregado:
+        for fecha, total_autorizado in autorizadas_por_fecha:
+            if cantidad < total_autorizado:
                 return (
                     None,
                     (
                         f"La cantidad solicitada ({cantidad}) no puede ser "
-                        f"inferior a las {total_entregado} comidas entregadas "
+                        f"inferior a las {total_autorizado} comidas autorizadas "
                         f"el {fecha.isoformat()} para ese sector y tipo de comida."
                     ),
                     400,
