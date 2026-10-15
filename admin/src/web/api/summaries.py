@@ -42,8 +42,8 @@ def resumen_pedidos():
                                   details=errores_validacion)
 
     if g.usuario.rol.nombre == JEFE_SERVICIO:
-        if (g.usuario.sector_id is None or filtros.get("sector_id") not in 
-            (None, g.usuario.sector_id)):
+        if (g.usuario.sector_id is None
+                or filtros.get("sector_id") not in (None, g.usuario.sector_id)):
             current_app.logger.warning("Jefe %s pidió el resumen de otro sector",
                                         g.usuario.id)
             return errors.forbidden()

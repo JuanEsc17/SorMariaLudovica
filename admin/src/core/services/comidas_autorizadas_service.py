@@ -38,7 +38,8 @@ def _ordenar(consulta):
     )
 
 
-def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None, sector_id=None, tipo_comida=None):
+def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None,
+                                sector_id=None, tipo_comida=None):
     """
     Busca comidas autorizadas aplicando los filtros recibidos (todos opcionales y combinables).
 

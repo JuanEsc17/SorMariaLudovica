@@ -29,7 +29,7 @@ class EntregaService:
             f"{personas[pid].apellido}, {personas[pid].nombre} (DNI {personas[pid].dni})"
             for pid in ids
         )
-    
+
     # para el endpoint POST /api/deliveries
     @staticmethod
     def registrar_entrega(

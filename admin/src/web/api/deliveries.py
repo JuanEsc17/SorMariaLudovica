@@ -22,15 +22,14 @@ def listar_entregas():
     """
     GET /api/deliveries - Lista entregas registradas.
 
-    Query params (opcionales): fecha (YYYY-MM-DD), sector_id, tipo_comida, page, per_page.
+    Query params (opcionales): fecha (YYYY-MM-DD), sector_id, tipo_comida, page.
     Sector Comedor: si no envía fecha, ve las del día (turno en curso).
 
     Respuesta: {"items", "total", "page", "pages", "per_page"}.
     """
     fecha_por_defecto = date.today() if g.usuario.rol.nombre == SECTOR_COMEDOR else None
     filtros, paginacion, errores_validacion = validar_filtros_listado(
-                                                                    request.args,
-                                                                     fecha_por_defecto)
+        request.args, fecha_por_defecto)
     if errores_validacion:
         current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros de búsqueda inválidos.",
@@ -131,10 +130,11 @@ def resumen_entregas():
     if errores_validacion:
         current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros del resumen inválidos.",
-                                   details=errores_validacion)
+                                 details=errores_validacion)
 
     resumen = EntregaService.resumen_entregas(**filtros)
-    current_app.logger.info("Usuario %s consultó el resumen de entregas %s", g.usuario.id, filtros)
+    current_app.logger.info("Usuario %s consultó el resumen de entregas %s",
+                             g.usuario.id, filtros)
 
     return jsonify({
         "filtros": {
