@@ -35,6 +35,7 @@ def obtener_o_crear(modelo, filtro, **valores):
         db.session.flush()
     return instancia
 
+
 def seed_comidas_autorizadas():
     """
     Datos de prueba para comidas autorizadas y entregas.
@@ -85,6 +86,7 @@ def seed_comidas_autorizadas():
         db.session.commit()
         print(f">>> Ya había datos de prueba para {hoy}. No se duplicaron.")
         return
+
 
     def detalle(pedido, persona, comida, estado, menu=None):
         """Crea una línea de pedido para hoy."""

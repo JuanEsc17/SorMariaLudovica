@@ -4,7 +4,6 @@ from typing import Any, Dict, Optional, Tuple
 
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.core.models.Pedido import EstadoPedidoEnum
-from src.core.services.ajuste_service import AjusteService
 
 COMIDAS_VALIDAS = {c.value for c in TipoComidaEnum}
 ESTADOS_VALIDOS = {e.value for e in EstadoPedidoEnum}
@@ -83,7 +82,6 @@ def validar_filtros_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, s
         filtros["page"] = int(valor)
     else:
         errores["page"] = "Debe ser un entero positivo."
-    filtros["per_page"] = AjusteService.items_por_pagina()
 
     return filtros, errores
 

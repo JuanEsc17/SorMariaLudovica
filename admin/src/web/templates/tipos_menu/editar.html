@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+
+{% block titulo %}Editar tipo de menú{% endblock %}
+{% block titulo_pagina %}Editar tipo de menú{% endblock %}
+
+{% block contenido %}
+<form method="post" action="{{ url_for('tipos_menu.actualizar', id=tipo.id) }}" class="panel" novalidate id="form-tipo-menu">
+    <label>
+        Nombre *
+            <input type="text" name="nombre" value="{{ nombre }}"
+                required maxlength="50"
+                pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{2,50}"
+                title="Solo letras y espacios (2 a 50 caracteres)">
+    </label>
+
+    <div style="display: flex; gap: .5rem; margin-top: 1rem;">
+        <button type="submit" class="btn btn--primary">Guardar cambios</button>
+        <a href="{{ url_for('tipos_menu.index') }}" class="btn">Cancelar</a>
+    </div>
+</form>
+
+<script>
+    document.getElementById('form-tipo-menu').addEventListener('submit', function (e) {
+        if (!this.checkValidity()) {
+            e.preventDefault();
+            this.reportValidity();
+        }
+    });
+</script>
+{% endblock %}
