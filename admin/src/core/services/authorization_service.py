@@ -1,8 +1,8 @@
 """Lógica de negocio y reglas de autorización de pedidos de comidas."""
-import logging
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
+from flask import current_app
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import joinedload
 
@@ -11,8 +11,6 @@ from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum
 from src.core.models.Pedido import EstadoPedidoEnum, Pedido
 from src.core.models.TipoMenu import TipoMenu
 from src.core.services.ajuste_service import AjusteService
-
-logger = logging.getLogger(__name__)
 
 
 def listar_autorizaciones(filtros: dict) -> dict:
@@ -59,6 +57,9 @@ def listar_autorizaciones(filtros: dict) -> dict:
         .limit(per_page)
     )
     items = db.session.execute(stmt).scalars().all()
+    current_app.logger.debug(
+        "Listado de autorizaciones: %s de %s pedidos (página %s)", len(items), total, page
+    )
 
     totales_dict = _obtener_totales_pedidos_y_autorizados([p.id for p in items], cond_detalle)
     pages = (total + per_page - 1) // per_page if total > 0 else 1
@@ -93,6 +94,7 @@ def obtener_pedido_para_autorizar(pedido_id: int) -> Tuple[Optional[dict], Optio
     pedido = db.session.execute(stmt).unique().scalars().first()
 
     if not pedido:
+        current_app.logger.warning("Consulta de un pedido inexistente: %s", pedido_id)
         return None, "El pedido solicitado no existe.", 404
 
     return _serializar_detalle_autorizacion(pedido), None, 200
@@ -104,10 +106,17 @@ def autorizar_pedido(
     """Autoriza nominadamente un pedido indicando las decisiones por comensal y comida."""
     pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
+        current_app.logger.warning(
+            "Usuario %s intentó autorizar un pedido inexistente: %s", usuario_id, pedido_id
+        )
         return None, "El pedido no existe.", 404
 
     # Regla: solo pueden autorizarse pedidos en estado 'confirmado'
     if pedido.estado != EstadoPedidoEnum.confirmado:
+        current_app.logger.warning(
+            "Usuario %s intentó autorizar el pedido %s en estado '%s'",
+            usuario_id, pedido_id, pedido.estado.value,
+        )
         return (
             None,
             f"El pedido ya fue procesado previamente y se encuentra en estado '{pedido.estado.value}'.",
@@ -118,6 +127,10 @@ def autorizar_pedido(
     ids_del_pedido = {d.id for d in pedido.detalles}
     detalles_ajenos = sorted(d_id for d_id in decisiones if d_id not in ids_del_pedido)
     if detalles_ajenos:
+        current_app.logger.warning(
+            "Usuario %s intentó autorizar solicitudes ajenas al pedido %s: %s",
+            usuario_id, pedido_id, detalles_ajenos,
+        )
         return (
             None,
             f"Las siguientes solicitudes no pertenecen a este pedido: {detalles_ajenos}",
@@ -143,10 +156,16 @@ def autorizar_pedido(
         db.session.commit()
     except Exception:
         db.session.rollback()
-        logger.exception("Error al autorizar el pedido %s (usuario %s)", pedido_id, usuario_id)
+        current_app.logger.exception(
+            "Error al autorizar el pedido %s (usuario %s)", pedido_id, usuario_id
+        )
         return None, "No se pudo guardar la autorización. Intente nuevamente.", 500
 
-    logger.info("Pedido %s autorizado por el usuario %s", pedido_id, usuario_id)
+    autorizadas = sum(1 for v in decisiones.values() if v)
+    current_app.logger.info(
+        "Pedido %s autorizado por el usuario %s (%s autorizadas, %s no autorizadas)",
+        pedido_id, usuario_id, autorizadas, len(decisiones) - autorizadas,
+    )
     return _serializar_detalle_autorizacion(pedido), None, 200
 
 
@@ -156,12 +175,21 @@ def rechazar_pedido(
     """Rechaza completamente un pedido impidiendo su posterior entrega en el comedor."""
     pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
+        current_app.logger.warning(
+            "Usuario %s intentó rechazar un pedido inexistente: %s", usuario_id, pedido_id
+        )
         return None, "El pedido no existe.", 404
 
     # Regla: 409 si ya estaba autorizado o rechazado
     if pedido.estado == EstadoPedidoEnum.autorizado:
+        current_app.logger.warning(
+            "Usuario %s intentó rechazar el pedido %s ya autorizado", usuario_id, pedido_id
+        )
         return None, "No se puede rechazar un pedido que ya se encuentra autorizado.", 409
     if pedido.estado == EstadoPedidoEnum.rechazado:
+        current_app.logger.warning(
+            "Usuario %s intentó rechazar el pedido %s ya rechazado", usuario_id, pedido_id
+        )
         return None, "El pedido ya se encuentra rechazado.", 409
 
     try:
@@ -181,10 +209,15 @@ def rechazar_pedido(
         db.session.commit()
     except Exception:
         db.session.rollback()
-        logger.exception("Error al rechazar el pedido %s (usuario %s)", pedido_id, usuario_id)
+        current_app.logger.exception(
+            "Error al rechazar el pedido %s (usuario %s)", pedido_id, usuario_id
+        )
         return None, "No se pudo registrar el rechazo. Intente nuevamente.", 500
 
-    logger.info("Pedido %s rechazado por el usuario %s", pedido_id, usuario_id)
+    current_app.logger.info(
+        "Pedido %s rechazado por el usuario %s (motivo: %s)",
+        pedido_id, usuario_id, motivo or "sin motivo",
+    )
     return _serializar_detalle_autorizacion(pedido), None, 200
 
 
@@ -279,7 +312,11 @@ def _serializar_detalle_autorizacion(pedido: Pedido) -> dict:
     d: DetallePedido
     for d in sorted(pedido.detalles, key=lambda x: (x.fecha, x.tipo_comida.value)):
         persona_rel = d.personal
-        tipo_pers = persona_rel.tipo_personal.nombre if (persona_rel and persona_rel.tipo_personal) else None
+        tipo_pers = (
+            persona_rel.tipo_personal.nombre
+            if (persona_rel and persona_rel.tipo_personal)
+            else None
+        )
 
         detalles_personas.append({
             "id": d.id,

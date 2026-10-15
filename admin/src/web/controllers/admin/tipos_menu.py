@@ -1,5 +1,5 @@
 """Controlador de la aplicación privada: módulo de tipos de menú."""
-from flask import Blueprint, render_template, request, flash, redirect, url_for
+from flask import Blueprint, render_template, request, flash, redirect, url_for,current_app
 
 from src.core.services.menu_type_service import (
     listar_tipos_menu,
@@ -57,6 +57,9 @@ def crear():
 
     error = validar_nombre(nombre)
     if error:
+        current_app.logger.warning(
+            "Intento de creación de tipo de menú inválido. Error: %s", error
+        )
         flash(error, "error")
         return render_template("tipos_menu/nuevo.html", tipo=None, nombre=nombre)
 
@@ -71,6 +74,9 @@ def editar(id):
     """Muestra el formulario de edición."""
     tipo = obtener_tipo_menu_por_id(id)
     if not tipo:
+        current_app.logger.warning(
+            "Intento de edición de tipo de menú inexistente. ID: %s", id
+        )
         flash("Tipo de menú no encontrado.", "error")
         return redirect(url_for("tipos_menu.index"))
     return render_template("tipos_menu/editar.html", tipo=tipo, nombre=tipo.nombre)
@@ -82,6 +88,9 @@ def actualizar(id):
     """Procesa la actualización de un tipo de menú."""
     tipo = obtener_tipo_menu_por_id(id)
     if not tipo:
+        current_app.logger.warning(
+            "Intento de actualización de tipo de menú inexistente. ID: %s", id
+        )
         flash("Tipo de menú no encontrado.", "error")
         return redirect(url_for("tipos_menu.index"))
 
@@ -89,10 +98,16 @@ def actualizar(id):
 
     error = validar_nombre(nombre, excluir_id=id)
     if error:
+        current_app.logger.warning(
+            "Error de validación al actualizar tipo de menú ID %s: %s", id, error
+        )
         flash(error, "error")
         return render_template("tipos_menu/editar.html", tipo=tipo, nombre=nombre)
 
     actualizar_tipo_menu(tipo, nombre)
+    current_app.logger.info(
+        "Tipo de menú actualizado. ID: %s, Nuevo nombre: %s", tipo.id, tipo.nombre
+    )
     flash(f"Tipo de menú '{tipo.nombre}' actualizado con éxito.", "exito")
     return redirect(url_for("tipos_menu.index"))
 
@@ -102,5 +117,11 @@ def actualizar(id):
 def eliminar(id):
     """Elimina un tipo de menú si no tiene dependencias."""
     exito, mensaje = eliminar_tipo_menu(id)
+    if exito:
+        current_app.logger.info("Tipo de menú eliminado. ID: %s", id)
+    else:
+        current_app.logger.warning(
+            "Error al intentar eliminar tipo de menú ID %s: %s", id, mensaje
+        )
     flash(mensaje, "exito" if exito else "error")
     return redirect(url_for("tipos_menu.index"))
