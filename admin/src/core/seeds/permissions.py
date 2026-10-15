@@ -32,6 +32,7 @@ def seed_permissions():
         "personnel_new",
         "personnel_update",
         "personnel_destroy",
+        "personnel_import",
         # Usuarios
         "user_index",
         "user_new",

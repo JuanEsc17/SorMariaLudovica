@@ -10,15 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <link
-        href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
-        rel="stylesheet"
-    >
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-    <link
-        rel="stylesheet"
-        href="{{ url_for('static', filename='css/login.css') }}"
-    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
 
     {% block head_extra %}{% endblock %}
 </head>
@@ -28,11 +22,8 @@
     <main class="auth-container">
 
         <header class="auth-brand">
-            <img
-                class="auth-brand__logo"
-                src="{{ url_for('static', filename='img/logo.png') }}"
-                alt="Logo del Servicio de Alimentación"
-            >
+            <img class="auth-brand__logo" src="{{ url_for('static', filename='img/logo_sin_texto.png') }}"
+                alt="Logo del Servicio de Alimentación">
 
             <div class="auth-brand__text">
                 <span class="auth-brand__title">
@@ -58,4 +49,5 @@
     {% block scripts_extra %}{% endblock %}
 
 </body>
+
 </html>

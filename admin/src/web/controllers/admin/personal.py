@@ -5,7 +5,7 @@ from ....core.models.TipoPersonal import TipoPersonal
 from ....core.models.TipoMenu import TipoMenu
 from sqlalchemy import select
 from ....core.database import db
-from ...decorators import login_required, permission_required, get_current_user
+from ...decorators.auth import login_required, permission_required, get_current_user
 import io
 import csv
 import logging
@@ -15,7 +15,7 @@ bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 
 @bp.get("/")
 @login_required
-@permission_required("personal_index")
+@permission_required("personnel_index")
 def index():
     """
     Muestra el listado de personal aplicando filtros, ordenamiento y paginación.
@@ -85,7 +85,7 @@ def index():
 
 @bp.route("/nuevo", methods=["GET", "POST"])
 @login_required
-@permission_required("personal_create")
+@permission_required("personnel_new")
 def nuevo():
     """
     Muestra el formulario para registrar un nuevo integrante del personal y procesa su alta manual.
@@ -142,7 +142,7 @@ def nuevo():
 
 @bp.route("/<int:id>/editar", methods=["GET", "POST"])
 @login_required
-@permission_required("personal_update")
+@permission_required("personnel_update")
 def editar(id):
     """
     Muestra el formulario de edición y procesa la modificación de un integrante del personal existente.
@@ -211,7 +211,7 @@ def editar(id):
 
 @bp.post("/<int:id>/eliminar")
 @login_required
-@permission_required("personal_delete")
+@permission_required("personnel_destroy")
 def eliminar(id):
     """
     Procesa la eliminación física o baja lógica de un integrante del personal.
@@ -235,7 +235,7 @@ def eliminar(id):
 
 @bp.get("/<int:id>")
 @login_required
-@permission_required("personal_show")
+@permission_required("personnel_show")
 def detalle(id):
     """
     Muestra la vista de detalle de un integrante del personal.
@@ -261,7 +261,7 @@ def detalle(id):
 
 @bp.route("/importar", methods=["GET", "POST"])
 @login_required
-@permission_required("personal_import")
+@permission_required("personnel_import")
 def importar_csv():
     """
     Muestra el formulario de importación masiva y procesa el archivo CSV recibido.

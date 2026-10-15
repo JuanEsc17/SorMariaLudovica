@@ -1,12 +1,12 @@
 from flask import Blueprint, jsonify, request
 from ...core.services import personnel_services
-from ...web.decorators import api_permiso_requerido, g
+from ...web.decorators.auth import api_permiso_requerido, g
 import logging
 
 bp = Blueprint('personnel', __name__, url_prefix = "/api/personnel")
 
 @bp.route('/', methods=["GET"])
-@api_permiso_requerido("personal_index")
+@api_permiso_requerido("personnel_index")
 def get_all():
     """
     Endpoint API REST para devolver el listado de personal aplicando paginación, filtros y reglas RBAC.
@@ -37,7 +37,7 @@ def get_all():
 
 
 @bp.route("/<int:personnel_id>", methods=["GET"])
-@api_permiso_requerido("personal_show")
+@api_permiso_requerido("personnel_show")
 def get_one(personnel_id):
     """
     Endpoint API REST para obtener el detalle de un integrante del personal específico.
@@ -65,7 +65,7 @@ def get_one(personnel_id):
 
 
 @bp.route("/types", methods=["GET"])
-@api_permiso_requerido("personal_index")
+@api_permiso_requerido("personnel_index")
 def get_types():
     """
     Endpoint API REST para devolver el catálogo de tipos de personal.
@@ -81,7 +81,7 @@ def get_types():
 
 
 @bp.route("/sectors/<int:sector_id>", methods=["GET"])
-@api_permiso_requerido("personal_index")
+@api_permiso_requerido("personnel_index")
 def get_by_sector(sector_id):
     """
     Endpoint API REST para devolver el personal de un sector específico.
@@ -97,7 +97,7 @@ def get_by_sector(sector_id):
 
 
 @bp.route("/", methods=["POST"])
-@api_permiso_requerido("personal_create")
+@api_permiso_requerido("personnel_new")
 def create():
     """
     Endpoint API REST para registrar un nuevo integrante del personal.
@@ -158,7 +158,7 @@ def update(personnel_id):
 
 
 @bp.route("/<int:personnel_id>", methods=["DELETE"])
-@api_permiso_requerido("personal_delete")
+@api_permiso_requerido("personal_destroy")
 def delete(personnel_id):
     """
     Endpoint API REST para realizar la baja de un integrante del personal.
