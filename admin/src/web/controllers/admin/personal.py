@@ -5,7 +5,7 @@ from ....core.models.TipoPersonal import TipoPersonal
 from ....core.models.TipoMenu import TipoMenu
 from sqlalchemy import select
 from ....core.database import db
-from ....web.api.auth import obtener_usuario_desde_peticion
+from ...decorators import login_required, permission_required, get_current_user
 import io
 import csv
 import logging
@@ -14,6 +14,8 @@ bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 
 
 @bp.get("/")
+@login_required
+@permission_required("personal_index")
 def index():
     """
     Muestra el listado de personal aplicando filtros, ordenamiento y paginación.
@@ -25,50 +27,34 @@ def index():
         Response: Renderiza la plantilla HTML 'personal/index.html' con la lista paginada de personal, 
                   los datos de paginación, filtros actuales y los catálogos de sectores y tipos.
     """
-    current_user = obtener_usuario_desde_peticion()
+    current_user = get_current_user()
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
 
-    # Obtengo parámetros de la query string (filtros y ordenamiento)
     q = request.args.get("q", "").strip()
     sector_id = request.args.get("sector_id", type=int)
     tipo_personal_id = request.args.get("tipo_personal_id", type=int)
     estado_str = request.args.get("estado", "activo")
 
     page = request.args.get("page", 1, type=int)
-    per_page = 25  # Máximo de registros por página.
+    per_page = 25
 
-    order_by = request.args.get("order_by", "apellido")
-    order_dir = request.args.get("order_dir", "asc")
-
-    # Empaqueto los filtros para personnel_services.list_all_personnel
-    filters = {
-        "page": page,
-        "per_page": per_page,
-    }
-
+    filters = {"page": page, "per_page": per_page}
     if q:
         filters["q"] = q
-
     if sector_id:
         filters["sector_id"] = sector_id
-    
     if tipo_personal_id:
         filters["tipo_personal_id"] = tipo_personal_id
 
-    # Manejo del estado del personal.
     if estado_str == "activo":
         filters["activo"] = "true"
     elif estado_str == "inactivo":
         filters["activo"] = "false"
 
-    # Llamar al servicio pasando los filtros y el usuario autenticado real
     results, total = personnel_services.list_all_personnel(filters, current_user=current_user)
-
     logging.info(f"El usuario {user_identifier} consultó el listado de personal (Total resultados: {total}).")
 
-    # Calcular total de páginas para la paginación de la plantilla
     total_paginas = (total + per_page - 1) // per_page if total > 0 else 1
-
     paginacion = {
         "pagina": page,
         "total_items": total,
@@ -81,12 +67,9 @@ def index():
         "q": q,
         "sector_id": sector_id or "",
         "tipo_personal_id": tipo_personal_id or "",
-        "estado": estado_str,
-        "order_by": order_by,
-        "order_dir": order_dir
+        "estado": estado_str
     }
 
-    # Obtengo las listas para los desplegables de la interfaz
     sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
     tipos_personal = db.session.scalars(select(TipoPersonal)).all()
 
@@ -101,6 +84,8 @@ def index():
 
 
 @bp.route("/nuevo", methods=["GET", "POST"])
+@login_required
+@permission_required("personal_create")
 def nuevo():
     """
     Muestra el formulario para registrar un nuevo integrante del personal y procesa su alta manual.
@@ -112,7 +97,7 @@ def nuevo():
         Response: Redirecciona al listado de personal en caso de éxito, o renderiza nuevamente 
                   el formulario con los errores de validación y datos ingresados si falla.
     """
-    current_user = obtener_usuario_desde_peticion()
+    current_user = get_current_user()
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
 
     sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
@@ -132,7 +117,7 @@ def nuevo():
         new_person, errors = personnel_services.create_personnel(data)
 
         if errors:
-            logging.warning(f"Fallo en la creación manual de personal por {user_identifier} (DNI: {data.get('dni')}): {errors}")
+            logging.warning(f"Fallo en la creación manual de personal por {user_identifier}: {errors}")
             return render_template(
                 "personal/nuevo.html",
                 sectores=sectores,
@@ -142,7 +127,7 @@ def nuevo():
                 form_data=data
             )
 
-        logging.info(f"Personal creado manualmente con éxito por {user_identifier} (ID: {new_person.id}, DNI: {new_person.dni}).")
+        logging.info(f"Personal creado con éxito por {user_identifier} (ID: {new_person.id}).")
         return redirect(url_for("personal.index"))
 
     return render_template(
@@ -156,6 +141,8 @@ def nuevo():
 
 
 @bp.route("/<int:id>/editar", methods=["GET", "POST"])
+@login_required
+@permission_required("personal_update")
 def editar(id):
     """
     Muestra el formulario de edición y procesa la modificación de un integrante del personal existente.
@@ -164,20 +151,19 @@ def editar(id):
         id (int): ID único del registro de personal a editar.
 
     Returns:
-        Response: Redirecciona al listado de personal en caso de éxito o error de permisos/inexistencia, 
+        Response: Redirecciona al listado de personal en caso de éxito o error, 
                   o renderiza el formulario con errores si la validación falla.
     """
-    current_user = obtener_usuario_desde_peticion()
+    current_user = get_current_user()
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
 
     persona, error = personnel_services.get_personnel_by_id(id, current_user=current_user)
 
     if error == "FORBIDDEN":
-        logging.warning(f"Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó editar el registro de personal ID {id}.")
+        logging.warning(f"Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó editar el personal ID {id}.")
         flash("No tiene permisos para modificar este integrante del personal.", "error")
         return redirect(url_for("personal.index"))
     if not persona:
-        logging.warning(f"Recurso no encontrado: El usuario {user_identifier} intentó editar un personal inexistente (ID {id}).")
         flash("Integrante del personal no encontrado.", "error")
         return redirect(url_for("personal.index"))
 
@@ -194,7 +180,6 @@ def editar(id):
         updated_persona, errors, status_code = personnel_services.update_personnel(id, data, current_user=current_user)
 
         if errors:
-            logging.warning(f"Error al intentar actualizar el personal ID {id} por {user_identifier}: {errors}")
             sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
             tipos_personal = db.session.scalars(select(TipoPersonal)).all()
             tipos_menu = db.session.scalars(select(TipoMenu)).all()
@@ -208,7 +193,6 @@ def editar(id):
                 form_data=data
             )
 
-        logging.info(f"Personal ID {id} actualizado exitosamente por {user_identifier}.")
         flash("¡Personal actualizado exitosamente!", "success")
         return redirect(url_for("personal.index"))
 
@@ -226,6 +210,8 @@ def editar(id):
 
 
 @bp.post("/<int:id>/eliminar")
+@login_required
+@permission_required("personal_delete")
 def eliminar(id):
     """
     Procesa la eliminación física o baja lógica de un integrante del personal.
@@ -236,99 +222,79 @@ def eliminar(id):
     Returns:
         Response: Redirecciona al listado de personal con un mensaje flash indicando el resultado.
     """
-    current_user = obtener_usuario_desde_peticion()
-    user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
-
+    current_user = get_current_user()
     success, message, status_code = personnel_services.delete_personnel(id, current_user=current_user)
 
     if success:
-        logging.info(f"Operación de baja/eliminación ejecutada con éxito para el personal ID {id} por {user_identifier}.")
         flash(message, "success")
     else:
-        logging.warning(f"Falló la operación de baja/eliminación para el personal ID {id} por {user_identifier}: {message}")
         flash(message, "error")
 
     return redirect(url_for("personal.index"))
 
 
 @bp.get("/<int:id>")
+@login_required
+@permission_required("personal_show")
 def detalle(id):
     """
-    Muestra la vista de detalle de un integrante del personal validando permisos de acceso.
+    Muestra la vista de detalle de un integrante del personal.
 
     Args:
         id (int): ID único del registro de personal a consultar.
 
     Returns:
-        Response: Renderiza la plantilla de detalle con el objeto persona, o redirecciona al listado 
-                  si no se encuentra o el usuario no tiene permisos (FORBIDDEN).
+        Response: Renderiza la plantilla de detalle o redirecciona si no se encuentra o hay error FORBIDDEN.
     """
-    current_user = obtener_usuario_desde_peticion()
-    user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
-
+    current_user = get_current_user()
     persona, error = personnel_services.get_personnel_by_id(id, current_user=current_user)
 
     if error == "FORBIDDEN":
-        logging.warning(f"Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó ver el registro de personal ID {id}.")
         flash("No tiene permisos para ver este integrante del personal.", "error")
         return redirect(url_for("personal.index"))
     if not persona:
-        logging.warning(f"Recurso no encontrado: El usuario {user_identifier} intentó consultar un personal inexistente (ID {id}).")
         flash("Integrante del personal no encontrado.", "error")
         return redirect(url_for("personal.index"))
 
-    logging.info(f"El usuario {user_identifier} consultó el detalle del personal ID {id}.")
     return render_template("personal/detalle.html", persona=persona)
 
 
 @bp.route("/importar", methods=["GET", "POST"])
+@login_required
+@permission_required("personal_import")
 def importar_csv():
     """
     Muestra el formulario de importación masiva y procesa el archivo CSV recibido.
 
     Args:
-        Ninguno (utiliza request.files para capturar el archivo subido mediante POST).
+        Ninguno (utiliza request.files para capturar el archivo subido).
 
     Returns:
-        Response: Redirecciona al listado de personal tras procesar el archivo o muestra mensajes de error 
-                  si el archivo no es válido.
+        Response: Redirecciona al listado de personal tras procesar el archivo.
     """
-    current_user = obtener_usuario_desde_peticion()
-    user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
+    current_user = get_current_user()
 
     if request.method == "POST":
         if "file" not in request.files:
-            logging.warning(f"Intento de importación CSV fallido por {user_identifier}: No se seleccionó ningún archivo.")
             flash("No se ha seleccionado ningún archivo.", "error")
             return redirect(request.url)
 
         file = request.files["file"]
-
         if file.filename == "":
-            logging.warning(f"Intento de importación CSV fallido por {user_identifier}: Archivo sin nombre.")
             flash("El archivo seleccionado no tiene nombre.", "error")
             return redirect(request.url)
 
         if not file.filename.endswith(".csv"):
-            logging.warning(f"Intento de importación CSV fallido por {user_identifier}: Extensión de archivo inválida ({file.filename}).")
             flash("El archivo debe tener extensión .csv", "error")
             return redirect(request.url)
 
         try:
-            # Leer el archivo decodificando a utf-8
-            logging.info(f"El usuario {user_identifier} inició el procesamiento del archivo CSV: {file.filename}")
             stream = io.TextIOWrapper(file.stream, encoding="utf-8")
             csv_reader = csv.DictReader(stream)
-            
-            # Llamamos al servicio encargado de procesar las filas del CSV
             exitosos, errores = personnel_services.import_personnel_from_csv(csv_reader, current_user=current_user)
-            
-            # Registro de evento exitoso en el controlador
-            logging.info(f"Importación CSV finalizada para {user_identifier}. Exitosos: {exitosos}, Errores: {len(errores)}")
-            flash(f"Importación finalizada. Registros exitosos: {exitosos}, con errores en {len(errores)} filas.", "success" if not errores else "warning")
-                    
+            logging.info(f"Importación CSV finalizada. Exitosos: {exitosos}, Errores: {len(errores)}")
         except Exception as e:
-            logging.error(f"Error crítico procesando archivo CSV de personal por {user_identifier}: {str(e)}")
+            logging.error(f"Error crítico procesando CSV: {str(e)}")
             flash(f"Ocurrió un error al procesar el archivo CSV: {str(e)}", "error")
 
         return redirect(url_for("personal.index"))

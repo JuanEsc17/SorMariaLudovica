@@ -1,54 +1,26 @@
 from flask import Blueprint, jsonify, request
 from ...core.services import personnel_services
-from ...web.handlers import errors
-from ...web.api.auth import obtener_usuario_desde_peticion
+from ...web.decorators import api_permiso_requerido, g
 import logging
 
 bp = Blueprint('personnel', __name__, url_prefix = "/api/personnel")
 
-ROLES_PERMITIDOS = ["Servicio de Alimentacion", "Jefe de Servicio", "Sector Comedor"]
-
-def _validar_usuario_autenticado():
+@bp.route('/', methods=["GET"])
+@api_permiso_requerido("personal_index")
+def get_all():
     """
-    Helper interno para validar el token del usuario actual y verificar permisos básicos basados en roles (RBAC).
+    Endpoint API REST para devolver el listado de personal aplicando paginación, filtros y reglas RBAC.
 
     Args:
         Ninguno.
 
     Returns:
-        tuple[Any, Optional[Any]]: Una tupla que contiene el objeto de usuario autenticado y un objeto de error 
-                                    si la validación falla (o None si todo es correcto).
+        Response: JSON con los ítems de personal serializados, total, página y código HTTP 200.
     """
-    user = obtener_usuario_desde_peticion()
-    if not user:
-        logging.warning("API - Intento de acceso no autenticado detectado.")
-        return None, errors.unauthorized()
-    if not user.rol or user.rol.nombre not in ROLES_PERMITIDOS:
-        user_id = getattr(user, 'email', getattr(user, 'username', 'Desconocido'))
-        logging.warning(f"API - Acceso prohibido (RBAC): El usuario {user_id} con rol '{getattr(user.rol, 'nombre', 'Sin Rol')}' intentó acceder a la API de personal.")
-        return None, errors.forbidden()
-    return user, None
-
-
-@bp.route('/', methods=["GET"])
-def get_all():
-    """
-    Endpoint API REST para devolver el listado de personal aplicando paginación, filtros y reglas de visibilidad por rol.
-
-    Args:
-        Ninguno (utiliza request.args para extraer los filtros de consulta).
-
-    Returns:
-        Response: Objeto JSON con los ítems de personal serializados, el total de registros, página actual y elementos por página, 
-                  acompañado del código de estado HTTP 200 (o error correspondiente).
-    """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
+    current_user = g.usuario
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
-    filters = request.args.to_dict()
     
+    filters = request.args.to_dict()
     results, total = personnel_services.list_all_personnel(filters, current_user=current_user)
 
     page = int(filters.get("page", 1))
@@ -65,27 +37,25 @@ def get_all():
 
 
 @bp.route("/<int:personnel_id>", methods=["GET"])
+@api_permiso_requerido("personal_show")
 def get_one(personnel_id):
     """
-    Endpoint API REST para obtener el detalle de un integrante del personal específico aplicando control de visibilidad.
+    Endpoint API REST para obtener el detalle de un integrante del personal específico.
 
     Args:
-        personnel_id (int): ID único del registro de personal solicitado.
+        personnel_id (int): ID del registro solicitado.
 
     Returns:
-        Response: Objeto JSON con los datos del personal serializados (código 200), o un mensaje de error 
-                  con su respectivo código HTTP (403, 404, etc.).
+        Response: JSON con los datos del personal o error HTTP correspondiente.
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
+    current_user = g.usuario
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
+    
     persona, error = personnel_services.get_personnel_by_id(personnel_id, current_user=current_user)
 
     if error == "FORBIDDEN":
         logging.warning(f"API - Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó consultar el personal ID {personnel_id} fuera de su sector.")
-        return errors.forbidden()
+        return personnel_services.errors.forbidden()
     if not persona:
         logging.warning(f"API - Recurso no encontrado: El usuario {user_identifier} consultó el personal inexistente ID {personnel_id}.")
         return jsonify({"error": "Integrante del personal no encontrado."}), 404
@@ -95,62 +65,53 @@ def get_one(personnel_id):
 
 
 @bp.route("/types", methods=["GET"])
+@api_permiso_requerido("personal_index")
 def get_types():
     """
-    Endpoint API REST para devolver el catálogo de tipos de personal disponibles (Ej: Fijo, Residente).
+    Endpoint API REST para devolver el catálogo de tipos de personal.
 
     Args:
         Ninguno.
 
     Returns:
-        Response: Objeto JSON con la lista de tipos de personal serializados y código HTTP 200.
+        Response: JSON con la lista de tipos de personal.
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
     types = personnel_services.list_personnel_types()
     return jsonify([t.to_dict() for t in types]), 200
 
 
 @bp.route("/sectors/<int:sector_id>", methods=["GET"])
+@api_permiso_requerido("personal_index")
 def get_by_sector(sector_id):
     """
-    Endpoint API REST para devolver el personal activo perteneciente a un sector específico.
+    Endpoint API REST para devolver el personal de un sector específico.
 
     Args:
-        sector_id (int): ID del sector a consultar.
+        sector_id (int): ID del sector.
 
     Returns:
-        Response: Objeto JSON con la lista de personal activo del sector y código HTTP 200.
+        Response: JSON con la lista de personal activo del sector.
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
     personal = personnel_services.list_personnel_by_sector(sector_id)
     return jsonify([p.to_dict() for p in personal]), 200
 
 
 @bp.route("/", methods=["POST"])
+@api_permiso_requerido("personal_create")
 def create():
     """
     Endpoint API REST para registrar un nuevo integrante del personal.
 
     Args:
-        Ninguno (utiliza request.get_json() para capturar el cuerpo de la petición en formato JSON).
+        Ninguno.
 
     Returns:
-        Response: Objeto JSON con el mensaje de éxito y los datos del personal creado (código 201), 
-                  o una lista de errores de validación con código 400.
+        Response: JSON con el mensaje de éxito y datos del personal creado (201) o errores (400).
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
+    current_user = g.usuario
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
-    data = request.get_json() or {}
     
+    data = request.get_json() or {}
     new_person, errors_list = personnel_services.create_personnel(data)
 
     if errors_list:
@@ -165,30 +126,27 @@ def create():
 
 
 @bp.route("/<int:personnel_id>", methods=["PUT"])
+@api_permiso_requerido("personal_update")
 def update(personnel_id):
     """
     Endpoint API REST para modificar los datos de un integrante del personal existente.
 
     Args:
-        personnel_id (int): ID único del registro de personal a actualizar.
+        personnel_id (int): ID del registro a actualizar.
 
     Returns:
-        Response: Objeto JSON con el mensaje de éxito y los datos actualizados (código 200), 
-                  o el detalle de errores y código de estado correspondiente (400, 403, 404).
+        Response: JSON con el mensaje de éxito y datos actualizados.
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
+    current_user = g.usuario
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
-    data = request.get_json() or {}
     
+    data = request.get_json() or {}
     updated_person, error_list, status_code = personnel_services.update_personnel(personnel_id, data, current_user=current_user)
 
     if error_list:
         if status_code == 403:
             logging.warning(f"API - Acceso denegado (403) al intentar actualizar el personal ID {personnel_id} por {user_identifier}.")
-            return errors.forbidden()
+            return personnel_services.errors.forbidden()
         logging.warning(f"API - Error de validación al actualizar el personal ID {personnel_id} por {user_identifier}: {error_list}")
         return jsonify({"errors": error_list}), status_code
 
@@ -200,27 +158,26 @@ def update(personnel_id):
 
 
 @bp.route("/<int:personnel_id>", methods=["DELETE"])
+@api_permiso_requerido("personal_delete")
 def delete(personnel_id):
     """
-    Endpoint API REST para realizar la baja (física o lógica) de un integrante del personal.
+    Endpoint API REST para realizar la baja de un integrante del personal.
 
     Args:
-        personnel_id (int): ID único del registro de personal a eliminar o dar de baja.
+        personnel_id (int): ID del registro a eliminar/dar de baja.
 
     Returns:
-        Response: Objeto JSON con el mensaje de resultado y código de estado HTTP (200, 403, 404, etc.).
+        Response: JSON con el mensaje de resultado.
     """
-    current_user, error_response = _validar_usuario_autenticado()
-    if error_response:
-        return error_response
-
+    current_user = g.usuario
     user_identifier = getattr(current_user, 'email', getattr(current_user, 'username', 'Desconocido'))
+    
     success, message, status_code = personnel_services.delete_personnel(personnel_id, current_user=current_user)
 
     if not success:
         if status_code == 403:
             logging.warning(f"API - Acceso denegado (403) al intentar eliminar el personal ID {personnel_id} por {user_identifier}.")
-            return errors.forbidden()
+            return personnel_services.errors.forbidden()
         logging.warning(f"API - Fallo al eliminar el personal ID {personnel_id} por {user_identifier}: {message}")
         return jsonify({"error": message}), status_code
 
