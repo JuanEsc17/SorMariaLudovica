@@ -1,4 +1,93 @@
 {% extends "layout.html" %}
-{% block titulo %}Tipos de Menú{% endblock %}
+
+{% block titulo %}Tipos de menú{% endblock %}
 {% block titulo_pagina %}Gestión de tipos de menú{% endblock %}
-{% block contenido %}<section class="panel">.....</section>{% endblock %}
+
+{% block acciones %}
+<a href="{{ url_for('tipos_menu.nuevo') }}" class="btn btn--primary">+ Nuevo tipo de menú</a>
+{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+
+    <form method="get" action="{{ url_for('tipos_menu.index') }}" class="filters">
+        <label>
+            Nombre
+            <input type="text" name="nombre" value="{{ filtros.nombre }}" placeholder="Buscar por nombre...">
+        </label>
+        <input type="hidden" name="order_by" value="{{ filtros.order_by }}">
+        <input type="hidden" name="order_dir" value="{{ filtros.order_dir }}">
+        <div style="display: flex; gap: .5rem;">
+            <button type="submit" class="btn btn--primary">Filtrar</button>
+            <a href="{{ url_for('tipos_menu.index') }}" class="btn">Limpiar</a>
+        </div>
+    </form>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>
+                        {% set dir_nombre = 'desc' if (filtros.order_by == 'nombre' and filtros.order_dir == 'asc') else 'asc' %}
+                        <a href="{{ url_for('tipos_menu.index', page=paginacion.pagina, nombre=filtros.nombre, order_by='nombre', order_dir=dir_nombre) }}">
+                            Nombre
+                            {% if filtros.order_by == 'nombre' %}{{ '▲' if filtros.order_dir == 'asc' else '▼' }}{% endif %}
+                        </a>
+                    </th>
+                    <th>
+                        {% set dir_fecha = 'desc' if (filtros.order_by == 'fecha_creacion' and filtros.order_dir == 'asc') else 'asc' %}
+                        <a href="{{ url_for('tipos_menu.index', page=paginacion.pagina, nombre=filtros.nombre, order_by='fecha_creacion', order_dir=dir_fecha) }}">
+                            Fecha de creación
+                            {% if filtros.order_by == 'fecha_creacion' %}{{ '▲' if filtros.order_dir == 'asc' else '▼' }}{% endif %}
+                        </a>
+                    </th>
+                    <th style="text-align: right;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tipo in tipos %}
+                <tr>
+                    <td><strong>{{ tipo.nombre }}</strong></td>
+                    <td>{{ tipo.fecha_creacion.strftime('%d/%m/%Y %H:%M') if tipo.fecha_creacion else '-' }}</td>
+                    <td style="text-align: right;">
+                        <div style="display: inline-flex; gap: .35rem;">
+                            <a href="{{ url_for('tipos_menu.editar', id=tipo.id) }}" class="btn"
+                               style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem;">Editar</a>
+                            <form method="post" action="{{ url_for('tipos_menu.eliminar', id=tipo.id) }}"
+                                  style="display: inline;"
+                                  onsubmit="return confirm('¿Seguro que desea eliminar este tipo de menú?');">
+                                <button type="submit" class="btn btn--danger"
+                                        style="min-height: 32px; padding: .25rem .6rem; font-size: .85rem;">Eliminar</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" style="text-align: center; padding: 2rem; color: var(--muted);">
+                        No se encontraron tipos de menú.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if paginacion.total_paginas > 1 %}
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; flex-wrap: wrap; gap: 1rem;">
+        <span style="font-size: .9rem; color: var(--muted);">
+            Mostrando {{ tipos | length }} de {{ paginacion.total_items }} (Página {{ paginacion.pagina }} de {{ paginacion.total_paginas }})
+        </span>
+        <div style="display: flex; gap: .4rem;">
+            {% if paginacion.tiene_ant %}
+            <a href="{{ url_for('tipos_menu.index', page=paginacion.pagina - 1, nombre=filtros.nombre, order_by=filtros.order_by, order_dir=filtros.order_dir) }}" class="btn">&laquo; Anterior</a>
+            {% endif %}
+            {% if paginacion.tiene_sig %}
+            <a href="{{ url_for('tipos_menu.index', page=paginacion.pagina + 1, nombre=filtros.nombre, order_by=filtros.order_by, order_dir=filtros.order_dir) }}" class="btn">Siguiente &raquo;</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</section>
+{% endblock %}

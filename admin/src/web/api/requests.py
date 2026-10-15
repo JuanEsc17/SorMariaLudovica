@@ -1,14 +1,14 @@
 """Endpoints de pedidos de comidas (rol Jefe de Servicio)."""
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, g, jsonify, request,current_app
 
 from src.core.services import request_service
-from src.core.validators.request_validator import (
+from src.web.decorators.auth import api_permiso_requerido
+from src.web.handlers import errors
+from src.web.validators.request_validator import (
     validar_creacion_pedido,
     validar_filtros_listado,
     validar_modificacion_pedido,
 )
-from src.web.decorators.auth import api_permiso_requerido
-from src.web.handlers import errors
 
 bp = Blueprint("api_requests", __name__)
 
@@ -28,7 +28,13 @@ def _responder_error(mensaje: str, status: int):
 
 def _sector_del_usuario():
     """Devuelve el sector del usuario autenticado, o None si no tiene uno asignado."""
-    return g.usuario.sector_id
+    sector_id = g.usuario.sector_id
+    if sector_id is None:
+        current_app.logger.warning(
+            "Usuario %s intentó operar con pedidos sin tener un sector asignado.",
+            g.usuario.id,
+        )
+    return sector_id
 
 
 @bp.route("", methods=["GET"])
@@ -41,8 +47,16 @@ def api_listar_pedidos():
 
     filtros, errores = validar_filtros_listado(request.args)
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió filtros inválidos al listar pedidos: %s",
+            g.usuario.id, errores,
+        )
         return errors.bad_request(details=errores)
 
+    current_app.logger.info(
+        "Usuario %s consultó el listado de pedidos del sector %s.",
+        g.usuario.id, sector_id,
+    )
     # El sector sale SIEMPRE del usuario autenticado, nunca del cliente
     return jsonify(request_service.listar_pedidos(sector_id, filtros)), 200
 
@@ -57,6 +71,10 @@ def api_crear_pedido():
 
     datos, errores = validar_creacion_pedido(request.get_json(silent=True))
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió un pedido inválido (sector %s): %s",
+            g.usuario.id, sector_id, errores,
+        )
         return errors.bad_request(details=errores)
 
     pedido, mensaje_error, status = request_service.crear_pedido(
@@ -67,6 +85,10 @@ def api_crear_pedido():
     if mensaje_error:
         return _responder_error(mensaje_error, status)
 
+    current_app.logger.info(
+        "Usuario %s creó el pedido %s (sector %s).",
+        g.usuario.id, pedido["id"], sector_id,
+    )
     return jsonify(pedido), 201
 
 
@@ -85,6 +107,7 @@ def api_obtener_pedido(request_id: int):
     if mensaje_error:
         return _responder_error(mensaje_error, status)
 
+    current_app.logger.info("Usuario %s consultó el pedido %s.", g.usuario.id, request_id)
     return jsonify(pedido), 200
 
 
@@ -95,9 +118,12 @@ def api_modificar_pedido(request_id: int):
     sector_id = _sector_del_usuario()
     if sector_id is None:
         return errors.forbidden()
-
     datos, errores = validar_modificacion_pedido(request.get_json(silent=True))
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió datos inválidos al modificar el pedido %s: %s",
+            g.usuario.id, request_id, errores,
+        )
         return errors.bad_request(details=errores)
 
     pedido, mensaje_error, status = request_service.modificar_pedido(
@@ -108,6 +134,7 @@ def api_modificar_pedido(request_id: int):
     if mensaje_error:
         return _responder_error(mensaje_error, status)
 
+    current_app.logger.info("Usuario %s modificó el pedido %s.", g.usuario.id, request_id)
     return jsonify(pedido), 200
 
 
@@ -126,4 +153,8 @@ def api_eliminar_pedido(request_id: int):
     if mensaje_error:
         return _responder_error(mensaje_error, status)
 
-    return jsonify({"message": "Pedido eliminado exitosamente"}), 200
+    current_app.logger.info("Usuario %s eliminó el pedido %s.", g.usuario.id, request_id)
+
+    if request.args.get("mensaje", "").lower() in ("1", "true", "si"):
+        return jsonify({"message": "Pedido eliminado exitosamente"}), 200
+    return "", 204

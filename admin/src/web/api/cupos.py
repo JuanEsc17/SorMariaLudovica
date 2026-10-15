@@ -1,149 +1,258 @@
-from flask import Blueprint, request, jsonify
-from src.core.services.cupo_service import CupoService
-from src.core.database import db
-from src.core.models.Usuario import Usuario
+from flask import Blueprint, request, jsonify, g, current_app
+from src.core.services.cupo_service import CupoService, MAX_POR_PAGINA
 from src.core.models.DetallePedido import TipoComidaEnum
-from src.web.api.auth import obtener_usuario_desde_peticion
+from src.web.decorators.auth import api_permiso_requerido
 
 bp = Blueprint("cupos", __name__)
 
 
-def _obtener_usuario_actual():
-    """Obtiene el usuario autenticado mediante un token Bearer."""
-    return obtener_usuario_desde_peticion()
+def _leer_json():
+    """Comprueba que el cuerpo de la petición sea un objeto JSON."""
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return None
+
+    return data
+
+
+def _serializar_cupo(cupo):
+    """Convierte un cupo en un diccionario apto para JSON."""
+    return {
+        "id": cupo.id,
+        "sector_id": cupo.sector_id,
+        "sector_nombre": cupo.sector.nombre if cupo.sector else None,
+        "tipo_comida": cupo.tipo_comida.value,
+        "cantidad": cupo.cantidad,
+        "fecha_creacion": (
+            cupo.fecha_creacion.isoformat()
+            if cupo.fecha_creacion else None
+        ),
+        "fecha_modificacion": (
+            cupo.fecha_modificacion.isoformat()
+            if cupo.fecha_modificacion else None
+        ),
+    }
+
+
+def _tipo_comida_desde_json(valor):
+    """Convierte una cadena válida en TipoComidaEnum."""
+    if not isinstance(valor, str):
+        return None
+
+    try:
+        return TipoComidaEnum(valor.strip().lower())
+    except ValueError:
+        return None
+
+
+def _validar_entero_positivo(valor):
+    """Indica si el valor es un entero positivo"""
+    return type(valor) is int and valor > 0
+
+
+def _sector_propio_obligatorio(usuario):
+    """Comprueba que un Jefe de Servicio tenga un sector asignado."""
+    if usuario.rol.nombre == "Jefe de Servicio":
+        return usuario.sector_id
+    return None
 
 
 @bp.route("", methods=["GET"])
+@api_permiso_requerido("cupo_index")
 def listar_cupos():
-    """
-    GET /api/cupos — Listar cupos.
-    - Servicio de Alimentación / Sector Comedor: Ven todos los cupos.
-    - Jefe de Servicio: Solo consulta el cupo de su propio sector.
-    """
-    usuario = _obtener_usuario_actual()
-    if not usuario or not usuario.activo:
-        return jsonify({"error": "No autenticado"}), 401
+    """Lista todos los cupos"""
+    usuario =g.usuario
+    current_app.logger.info(
+        "Usuario %s consultó el listado de cupos.",
+        usuario.id,
+    )
 
-    sector_param = request.args.get("sector", type=int)
-    tipo_comida_param = request.args.get("tipo_comida")
-
-    # Regla para Jefe de Servicio: limitar a su sector
+    sector_propio = _sector_propio_obligatorio(usuario)
     if usuario.rol.nombre == "Jefe de Servicio":
-        if sector_param and sector_param != usuario.sector_id:
-            return jsonify({"error": "No tiene permisos para consultar cupos de otro sector"}), 403
-        sector_param = usuario.sector_id
+        if sector_propio is None:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar cupos sin tener un sector asignado.",
+                usuario.id,
+            )
+            return jsonify({"error": "El usuario no tiene un sector asignado."}), 403
 
-    cupos = CupoService.obtener_cupos(sector_id=sector_param, tipo_comida=tipo_comida_param)
+    sector_raw = request.args.get("sector")
+    tipo_raw = request.args.get("tipo_comida")
 
-    return jsonify([{
-        "id": c.id_cupo,
-        "sector_id": c.sector_id,
-        "sector_nombre": c.sector.nombre if c.sector else None,
-        "tipo_comida": c.tipo_comida.value if hasattr(c.tipo_comida, "value") else str(c.tipo_comida),  # Convertir Enum a string para la respuesta
-        "cantidad": c.cantidad
-    } for c in cupos]), 200
+    if sector_raw is not None:
+        try:
+            sector_id = int(sector_raw)
+            if sector_id <= 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            return jsonify({"error": "sector debe ser un entero positivo."}), 400
+    else:
+        sector_id = None
+
+    tipo_comida = None
+    if tipo_raw:
+        tipo_comida = _tipo_comida_desde_json(tipo_raw)
+        if tipo_comida is None:
+            return jsonify({"error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."}), 400
+
+    if usuario.rol.nombre == "Jefe de Servicio":
+        if sector_id is not None and sector_id != sector_propio:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar cupos del sector %s sin autorización.",
+                usuario.id,
+                sector_id,
+            )
+            return jsonify({
+                "error": "No tiene permisos para consultar cupos de otro sector."
+            }), 403
+        sector_id = sector_propio
+
+    cupos = CupoService.obtener_cupos(
+        sector_id=sector_id,
+        tipo_comida=tipo_comida,
+    )
+
+    return jsonify([
+        _serializar_cupo(cupo)
+        for cupo in cupos
+    ]), 200
 
 
 @bp.route("/<int:id_cupo>", methods=["GET"])
+@api_permiso_requerido("cupo_show")
 def obtener_cupo(id_cupo):
-    """GET /api/cupos/{id_cupo} — Obtener un cupo específico."""
-    usuario = _obtener_usuario_actual()
-    if not usuario or not usuario.activo:
-        return jsonify({"error": "No autenticado"}), 401
+    """Obtiene un cupo por ID respetando los permisos del usuario."""
+    usuario = g.usuario
+
+    current_app.logger.info(
+        "Usuario %s consultó el cupo %s.",
+        usuario.id,
+        id_cupo,
+    )
 
     cupo = CupoService.obtener_cupo_por_id(id_cupo)
     if not cupo:
-        return jsonify({"error": "Cupo no encontrado"}), 404
+        return jsonify({"error": "Cupo no encontrado."}), 404
 
-    # Regla para Jefe de Servicio
-    if usuario.rol.nombre == "Jefe de Servicio" and cupo.sector_id != usuario.sector_id:
-        return jsonify({"error": "No tiene permisos para ver este cupo"}), 403
+    if usuario.rol.nombre == "Jefe de Servicio":
+        if usuario.sector_id is None or cupo.sector_id != usuario.sector_id:
+            current_app.logger.warning(
+                "Usuario %s intentó consultar el cupo %s sin autorización.",
+                usuario.id,
+                id_cupo,
+            )
+            return jsonify({
+                "error": "No tiene permisos para consultar este cupo."
+            }), 403
 
-    return jsonify({
-        "id": cupo.id_cupo,
-        "sector_id": cupo.sector_id,
-        "sector_nombre": cupo.sector.nombre if cupo.sector else None,
-        "tipo_comida": cupo.tipo_comida.value if hasattr(cupo.tipo_comida, "value") else str(cupo.tipo_comida),  # Convertir Enum a string para la respuesta
-        "cantidad": cupo.cantidad
-    }), 200
+    return jsonify(_serializar_cupo(cupo)), 200
 
 
 @bp.route("", methods=["POST"])
+@api_permiso_requerido("cupo_new")
 def crear_cupo():
-    """POST /api/cupos — Crear un nuevo cupo (Servicio de Alimentación / Admin)."""
-    usuario = _obtener_usuario_actual()
-    if not usuario or not usuario.activo:
-        return jsonify({"error": "No autenticado"}), 401
+    """Crea un cupo para un sector activo."""
+    data = _leer_json()
 
-    if usuario.rol.nombre not in ["Servicio de Alimentación", "Administrador"]:
-        return jsonify({"error": "No posee permisos para crear cupos"}), 403
+    if data is None:
+        return jsonify({"error": "El cuerpo debe ser un objeto JSON válido."}), 400
 
-    data = request.get_json() or {}
     sector_id = data.get("sector_id")
-    tipo_comida_str = data.get("tipo_comida")
+    tipo_comida = _tipo_comida_desde_json(data.get("tipo_comida"))
     cantidad = data.get("cantidad")
 
-    if not sector_id or not tipo_comida_str or cantidad is None:
-        return jsonify({"error": "Faltan datos obligatorios (sector_id, tipo_comida, cantidad)"}), 400
+    if not _validar_entero_positivo(sector_id):
+        return jsonify({"error": "sector_id debe ser un entero positivo."}), 400
 
-    # Validar y convertir el string al objeto Enum requerido por Cupo.py
-    try:
-        tipo_comida_enum = TipoComidaEnum(tipo_comida_str.lower()) if tipo_comida_str else None
-    except ValueError:
+    if tipo_comida is None:
         return jsonify({
-            "error": f"Tipo de comida '{tipo_comida_str}' no es válido. Opciones: desayuno, almuerzo, merienda, cena"
+            "error": "El tipo de comida no es válido,tipo_comida debe ser desayuno, almuerzo, merienda o cena."
         }), 400
 
-    cupo, error = CupoService.crear_cupo(sector_id, tipo_comida_enum, cantidad)
+    if not _validar_entero_positivo(cantidad):
+        return jsonify({"error": "cantidad debe ser un entero mayor que cero."}), 400
+
+    cupo, error, status = CupoService.crear_cupo(
+        sector_id, tipo_comida, cantidad
+    )
 
     if error:
-        return jsonify({"error": error}), 400
+        return jsonify({"error": error}), status
 
     return jsonify({
-        "mensaje": "Cupo creado exitosamente",
-        "cupo": {
-            "id": cupo.id_cupo,
-            "sector_id": cupo.sector_id,
-            "tipo_comida": cupo.tipo_comida.value if hasattr(cupo.tipo_comida, "value") else str(cupo.tipo_comida),  # Convertir Enum a string para la respuesta
-            "cantidad": cupo.cantidad
-        }
-    }), 201
+        "mensaje": "Cupo creado exitosamente.",
+        "cupo": _serializar_cupo(cupo),
+    }), status
 
 
 @bp.route("/<int:id_cupo>", methods=["PUT"])
+@api_permiso_requerido("cupo_update")
 def actualizar_cupo(id_cupo):
-    """PUT /api/cupos/{id_cupo} — Modificar un cupo existente."""
-    usuario = _obtener_usuario_actual()
-    if not usuario or not usuario.activo:
-        return jsonify({"error": "No autenticado"}), 401
+    """Actualiza un cupo existente."""
+    data = _leer_json()
 
-    if usuario.rol.nombre not in ["Servicio de Alimentación", "Administrador"]:
-        return jsonify({"error": "No posee permisos para modificar cupos"}), 403
+    if data is None:
+        return jsonify({"error": "El cuerpo debe ser un objeto JSON válido."}), 400
 
-    data = request.get_json() or {}
     sector_id = data.get("sector_id")
-    tipo_comida_str = data.get("tipo_comida")
+    tipo_comida = _tipo_comida_desde_json(data.get("tipo_comida"))
     cantidad = data.get("cantidad")
 
-    # Validar y convertir el string al objeto Enum requerido por Cupo.py
-    try:
-        tipo_comida_enum = TipoComidaEnum(tipo_comida_str.lower()) if tipo_comida_str else None
-    except ValueError:
+    if not _validar_entero_positivo(sector_id):
+        return jsonify({"error": "sector_id debe ser un entero positivo."}), 400
+
+    if tipo_comida is None:
         return jsonify({
-            "error": f"Tipo de comida '{tipo_comida_str}' no es válido. Opciones: desayuno, almuerzo, merienda, cena"
+            "error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."
         }), 400
 
-    cupo, error = CupoService.actualizar_cupo(id_cupo, sector_id, tipo_comida_enum, cantidad)
+    if not _validar_entero_positivo(cantidad):
+        return jsonify({"error": "cantidad debe ser un entero mayor que cero."}), 400
+
+    cupo, error, status = CupoService.actualizar_cupo(
+        id_cupo, sector_id, tipo_comida, cantidad
+    )
 
     if error:
-        return jsonify({"error": error}), 400
+        return jsonify({"error": error}), status
 
     return jsonify({
-        "mensaje": "Cupo actualizado exitosamente",
-        "cupo": {
-            "id": cupo.id_cupo,
-            "sector_id": cupo.sector_id,
-            "tipo_comida": cupo.tipo_comida.value if hasattr(cupo.tipo_comida, "value") else str(cupo.tipo_comida),  # Convertir Enum a string para la respuesta
-            "cantidad": cupo.cantidad
-        }
+        "mensaje": "Cupo actualizado exitosamente.",
+        "cupo": _serializar_cupo(cupo),
+    }), status
+
+
+@bp.route("/<int:id_cupo>", methods=["DELETE"])
+@api_permiso_requerido("cupo_destroy")
+def eliminar_cupo(id_cupo):
+
+    cupo = CupoService.obtener_cupo_por_id(id_cupo)
+
+    if cupo is None:
+        return jsonify({"error": "El cupo no existe."}), 404
+
+    usuario = g.usuario
+
+    if (
+        usuario.rol.nombre == "Jefe de Servicio"
+        or usuario.rol.nombre == "Sector Comedor"
+    ):
+        current_app.logger.warning(
+            "Usuario %s, con rol %s, intentó eliminar el cupo %s sin autorización.",
+            usuario.id,
+            usuario.rol.nombre,
+            id_cupo,
+        )
+        return jsonify({
+            "error": "No tiene permisos para eliminar cupos."
+        }), 403
+
+    eliminado, error, estado = CupoService.eliminar_cupo(id_cupo)
+
+    if not eliminado:
+        return jsonify({"error": error}), estado
+
+    return jsonify({
+        "mensaje": "Cupo eliminado correctamente."
     }), 200

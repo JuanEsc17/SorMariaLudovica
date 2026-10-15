@@ -13,15 +13,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <link
-        href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
-        rel="stylesheet"
-    >
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-    <link
-        rel="stylesheet"
-        href="{{ url_for('static', filename='css/layout.css') }}"
-    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
 
     {% block head_extra %}{% endblock %}
 </head>
@@ -32,14 +26,8 @@
         <!-- Barra superior -->
         <header class="topbar">
 
-            <button
-                class="topbar__toggle"
-                type="button"
-                id="nav-toggle"
-                aria-controls="sidebar"
-                aria-expanded="false"
-                aria-label="Abrir menú"
-            >
+            <button class="topbar__toggle" type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false"
+                aria-label="Abrir menú">
                 <span></span>
                 <span></span>
                 <span></span>
@@ -47,11 +35,8 @@
 
             <!-- Nombre e identificación de la aplicación -->
             <a class="brand" href="{{ url_for('usuarios.index') }}">
-                <img
-                    class="brand__mark"
-                    src="{{ url_for('static', filename='img/logo.png') }}"
-                    alt="Logo del Servicio de Alimentación"
-                >
+                <img class="brand__mark" src="{{ url_for('static', filename='img/logo_sin_texto.png') }}"
+                    alt="Logo del Servicio de Alimentación">
 
                 <span class="brand__text">
                     <span class="brand__title">
@@ -86,10 +71,7 @@
 
                     <!-- Cierre de sesión funcional -->
                     <li>
-                        <form
-                            method="post"
-                            action="{{ url_for('admin_auth.logout') }}"
-                        >
+                        <form method="post" action="{{ url_for('admin_auth.logout') }}">
                             <button type="submit">
                                 Cerrar sesión
                             </button>
@@ -102,48 +84,34 @@
         </header>
 
         <!-- Menú lateral -->
-        <nav
-            class="sidebar"
-            id="sidebar"
-            aria-label="Módulos de administración"
-        >
+        <nav class="sidebar" id="sidebar" aria-label="Módulos de administración">
             {% set items_menu = [
-                ('usuarios',   'usuarios.index',   'Usuarios',            'Cuentas y roles',        'usuarios1.svg'),
-                ('sectores',   'sectores.index',   'Sectores',            'Servicios del hospital', 'sectores.svg'),
-                ('personal',   'personal.index',   'Personal',            'Agentes y residentes',   'personal.svg'),
-                ('tipos_menu', 'tipos_menu.index', 'Tipos de menú',       'General, vegetariano…',  'tipos_menu.svg'),
-                ('ajustes',    'ajustes.index',    'Ajustes del sistema', 'Parámetros generales',   'ajustes.svg')
+            ('usuarios', 'usuarios.index', 'Usuarios', 'Cuentas y roles', 'usuarios1.svg'),
+            ('sectores', 'sectores.index', 'Sectores', 'Servicios del hospital', 'sectores.svg'),
+            ('personal', 'personal.index', 'Personal', 'Agentes y residentes', 'personal.svg'),
+            ('tipos_menu', 'tipos_menu.index', 'Tipos de menú', 'General, vegetariano…', 'tipos_menu.svg'),
+            ('ajustes', 'ajustes.index', 'Ajustes del sistema', 'Parámetros generales', 'ajustes.svg')
             ] %}
             <p class="sidebar__label">Administración</p>
             <ul class="sidebar__list">
                 {% for blueprint, endpoint, texto, detalle, icono in items_menu %}
-                    <li>
-                        <a
-                            href="{{ url_for(endpoint) }}"
-                            class="navitem {{
+                <li>
+                    <a href="{{ url_for(endpoint) }}" class="navitem {{
                                 'is-active'
                                 if request.blueprint == blueprint
                                 else ''
-                            }}"
-                            {% if request.blueprint == blueprint %}
-                                aria-current="page"
-                            {% endif %}
-                        >
-                            <!-- ICONO DEL MÓDULO -->
-                            <span class="navitem__icon" aria-hidden="true">
-                                <img
-                                    src="{{ url_for('static', filename='img/' ~ icono) }}"
-                                    alt=""
-                                    onerror="this.remove()"
-                                >
-                            </span>
+                            }}" {% if request.blueprint==blueprint %} aria-current="page" {% endif %}>
+                        <!-- ICONO DEL MÓDULO -->
+                        <span class="navitem__icon" aria-hidden="true">
+                            <img src="{{ url_for('static', filename='img/' ~ icono) }}" alt="" onerror="this.remove()">
+                        </span>
 
-                            <span class="navitem__text">
-                                <span class="navitem__title">{{ texto }}</span>
-                                <span class="navitem__hint">{{ detalle }}</span>
-                            </span>
-                        </a>
-                    </li>
+                        <span class="navitem__text">
+                            <span class="navitem__title">{{ texto }}</span>
+                            <span class="navitem__hint">{{ detalle }}</span>
+                        </span>
+                    </a>
+                </li>
                 {% endfor %}
             </ul>
             <div class="sidebar__footer">
@@ -160,44 +128,33 @@
 
             <!-- Mensajes flash -->
             {% set clases_msg = {
-                'success': 'success',
-                'exito': 'success',
-                'info': 'info',
-                'warning': 'warning',
-                'advertencia': 'warning',
-                'danger': 'error',
-                'error': 'error'
+            'success': 'success',
+            'exito': 'success',
+            'info': 'info',
+            'warning': 'warning',
+            'advertencia': 'warning',
+            'danger': 'error',
+            'error': 'error'
             } %}
 
             {% with mensajes = get_flashed_messages(with_categories=true) %}
-                {% if mensajes %}
-                    <div
-                        class="flashes"
-                        role="region"
-                        aria-label="Mensajes del sistema"
-                    >
-                        {% for categoria, mensaje in mensajes %}
-                            <div
-                                class="flash flash--{{ clases_msg.get(categoria, 'info') }}"
-                                role="{{
+            {% if mensajes %}
+            <div class="flashes" role="region" aria-label="Mensajes del sistema">
+                {% for categoria, mensaje in mensajes %}
+                <div class="flash flash--{{ clases_msg.get(categoria, 'info') }}" role="{{
                                     'alert'
                                     if categoria in ['danger', 'error']
                                     else 'status'
-                                }}"
-                            >
-                                <span>{{ mensaje }}</span>
+                                }}">
+                    <span>{{ mensaje }}</span>
 
-                                <button
-                                    type="button"
-                                    class="flash__close"
-                                    aria-label="Cerrar mensaje"
-                                >
-                                    &times;
-                                </button>
-                            </div>
-                        {% endfor %}
-                    </div>
-                {% endif %}
+                    <button type="button" class="flash__close" aria-label="Cerrar mensaje">
+                        &times;
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
             {% endwith %}
 
             <!-- Título y acciones de la página -->
@@ -223,4 +180,5 @@
     {% block scripts_extra %}{% endblock %}
 
 </body>
+
 </html>

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 from sqlalchemy import func, String, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from src.core.database import BaseModel
+from ..database import BaseModel
 
 
 class Personal(BaseModel):

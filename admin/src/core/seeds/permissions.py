@@ -16,7 +16,12 @@ def seed_permissions():
         "sector_update",
         "sector_destroy",
         # Menú y configuración
-        "menu_type_index",
+        "menu_type_index",      
+        "menu_type_show",       # CRUD admin
+        "menu_type_new",
+        "menu_type_update",
+        "menu_type_destroy",
+        "configuration_show",
         "configuration_show",
         "setting_index",
         "setting_update",
@@ -27,6 +32,7 @@ def seed_permissions():
         "personnel_new",
         "personnel_update",
         "personnel_destroy",
+        "personnel_import",
         # Usuarios
         "user_index",
         "user_new",
@@ -54,6 +60,12 @@ def seed_permissions():
         "summary_request",
         "summary_authorization",
         "summary_delivery",
+        # Cupos
+        "cupo_index",
+        "cupo_show",
+        "cupo_new",
+        "cupo_update",
+        "cupo_destroy",
     ]
 
     permisos_map = {}
@@ -110,6 +122,12 @@ def seed_permissions():
             permisos_map["authorization_show"],
             permisos_map["authorization_update"],
             permisos_map["authorization_reject"],
+            # Administración y consulta de cupos
+            permisos_map["cupo_index"],
+            permisos_map["cupo_show"],
+            permisos_map["cupo_new"],
+            permisos_map["cupo_update"],
+            permisos_map["cupo_destroy"],
         ],
         "Sector Comedor": [
             permisos_map["sector_index"],
@@ -126,6 +144,9 @@ def seed_permissions():
             permisos_map["delivery_show"],
             permisos_map["delivery_new"],
             permisos_map["delivery_summary"],
+            #cupos
+            permisos_map["cupo_index"],
+            permisos_map["cupo_show"],
         ],
         # Jefe de Servicio NO tiene acceso a los sectores generales (/api/sectors -> 403)
         "Jefe de Servicio": [
@@ -145,6 +166,9 @@ def seed_permissions():
             permisos_map["request_show"],
             permisos_map["request_update"],
             permisos_map["request_destroy"],
+            # Solo consulta de cupos
+            permisos_map["cupo_index"],
+            permisos_map["cupo_show"],
         ],
     }
 

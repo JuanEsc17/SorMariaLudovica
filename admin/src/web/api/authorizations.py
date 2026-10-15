@@ -1,14 +1,14 @@
-"""Endpoints de autorización de pedidos de comidas (rol Servicio de Alimentación)"""
-from flask import Blueprint, g,jsonify, request
+"""Endpoints de autorización de pedidos de comidas (rol Servicio de Alimentación)."""
+from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import authorization_service
-from src.core.validators.authorization_validator import (
+from src.web.decorators.auth import api_permiso_requerido
+from src.web.handlers import errors
+from src.web.validators.authorization_validator import (
     validar_filtros_autorizacion,
     validar_payload_autorizacion,
     validar_payload_rechazo,
 )
-from src.web.decorators.auth import api_permiso_requerido
-from src.web.handlers import errors
 
 bp = Blueprint("api_authorizations", __name__)
 
@@ -25,9 +25,13 @@ def _responder_error(mensaje: str, status: int):
 @bp.route("", methods=["GET"])
 @api_permiso_requerido("authorization_index")
 def api_listar_autorizaciones():
-    """GET /api/authorizations - Lista pedidos pendientes o autorizados con totales"""
+    """GET /api/authorizations - Lista pedidos pendientes o autorizados con totales."""
     filtros, errores = validar_filtros_autorizacion(request.args)
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió filtros inválidos al listar autorizaciones: %s",
+            g.usuario.id, errores,
+        )
         return errors.bad_request(details=errores)
 
     return jsonify(authorization_service.listar_autorizaciones(filtros)), 200
@@ -52,6 +56,10 @@ def api_autorizar_pedido(request_id: int):
     """PUT /api/authorizations/<id> - Autoriza nominadamente las solicitudes de un pedido."""
     datos, errores = validar_payload_autorizacion(request.get_json(silent=True))
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió un payload inválido al autorizar el pedido %s: %s",
+            g.usuario.id, request_id, errores,
+        )
         return errors.bad_request(details=errores)
 
     pedido, mensaje_error, status = authorization_service.autorizar_pedido(
@@ -68,9 +76,13 @@ def api_autorizar_pedido(request_id: int):
 @bp.route("/<int:request_id>/reject", methods=["POST"])
 @api_permiso_requerido("authorization_reject")
 def api_rechazar_pedido(request_id: int):
-    """POST /api/authorizations/<id>/reject - Rechaza completamente un pedido."""
+    """POST /api/authorizations/<id>/reject - Rechaza un pedido y marca sus detalles como no autorizados."""
     datos, errores = validar_payload_rechazo(request.get_json(silent=True))
     if errores:
+        current_app.logger.warning(
+            "Usuario %s envió un payload inválido al rechazar el pedido %s: %s",
+            g.usuario.id, request_id, errores,
+        )
         return errors.bad_request(details=errores)
 
     pedido, mensaje_error, status = authorization_service.rechazar_pedido(
@@ -81,4 +93,4 @@ def api_rechazar_pedido(request_id: int):
     if mensaje_error:
         return _responder_error(mensaje_error, status)
 
-    return jsonify(pedido), 200#se rechaza y cambia sus detalles a no autorizada
+    return jsonify(pedido), 200

@@ -20,7 +20,8 @@ def _filtros_respuesta(filtros):
 
 @bp.route("/requests", methods=["GET"])
 @api_permiso_requerido("summary_request")
-def resumen_pedidos(): # para el endpoint GET /api/summaries/requests
+def resumen_pedidos():
+    # para el endpoint GET /api/summaries/requests
     """
     GET /api/summaries/requests - Totales de comidas pedidas.
 
@@ -36,7 +37,8 @@ def resumen_pedidos(): # para el endpoint GET /api/summaries/requests
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
-        return errors.bad_request(description="Filtros del resumen inválidos.", details=errores_validacion)
+        return errors.bad_request(description="Filtros del resumen inválidos.",
+                                   details=errores_validacion)
 
     if g.usuario.rol.nombre == JEFE_SERVICIO:
         if g.usuario.sector_id is None or filtros.get("sector_id") not in (None, g.usuario.sector_id):
@@ -53,9 +55,11 @@ def resumen_pedidos(): # para el endpoint GET /api/summaries/requests
         "grupos": [{"grupo": grupo["grupo"], "pedidas": grupo["pedidas"]} for grupo in grupos],
     }), 200
 
+
 @bp.route("/authorizations", methods=["GET"])
 @api_permiso_requerido("summary_authorization")
-def resumen_autorizaciones(): # para el endpoint GET /api/summaries/authorizations
+def resumen_autorizaciones():
+    # para el endpoint GET /api/summaries/authorizations
     """
     GET /api/summaries/authorizations - Totales pedidos vs. autorizados.
 
@@ -68,10 +72,12 @@ def resumen_autorizaciones(): # para el endpoint GET /api/summaries/authorizatio
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
-        return errors.bad_request(description="Filtros del resumen inválidos.", details=errores_validacion)
+        return errors.bad_request(description="Filtros del resumen inválidos.",
+                                   details=errores_validacion)
 
     grupos = resumen_service.resumen(**filtros)
-    current_app.logger.info("Usuario %s consultó el resumen de autorizaciones %s", g.usuario.id, filtros)
+    current_app.logger.info("Usuario %s consultó el resumen de autorizaciones %s",
+                             g.usuario.id, filtros)
 
     total_pedidas = sum(grupo["pedidas"] for grupo in grupos)
     total_autorizadas = sum(grupo["autorizadas"] for grupo in grupos)
@@ -94,7 +100,8 @@ def resumen_autorizaciones(): # para el endpoint GET /api/summaries/authorizatio
 
 @bp.route("/deliveries", methods=["GET"])
 @api_permiso_requerido("summary_delivery")
-def resumen_entregas(): # para el endpoint GET /api/summaries/deliveries
+def resumen_entregas():
+    # para el endpoint GET /api/summaries/deliveries
     """
     GET /api/summaries/deliveries - Totales autorizados vs. entregados.
 
