@@ -50,7 +50,7 @@ class CupoService:
         sector_id: Optional[int] = None,
         tipo_comida: Optional[TipoComidaEnum] = None,
     ) -> list[Cupo]:
-        """Obtiene cupos filtrando por sector y tipo de comida, si se especifican."""
+        """Obtiene cupos filtrando por sector y tipo de comida"""
         query = db.session.query(Cupo)
 
         if sector_id is not None:
@@ -76,7 +76,7 @@ class CupoService:
         tipo_comida: TipoComidaEnum,
         cantidad: int,
     ) -> tuple[Optional[Cupo], Optional[str], int]:
-        """Crea un cupo si los datos y las reglas de negocio son válidos."""
+        """Crea un cupo si los datos son válidos y no existe otro cupo para el mismo sector y tipo de comida."""
 
         error = CupoService.validar_datos(
             sector_id, tipo_comida, cantidad
@@ -163,7 +163,9 @@ class CupoService:
         tipo_comida: TipoComidaEnum,
         cantidad: int,
     ) -> tuple[Optional[Cupo], Optional[str], int]:
-        """Actualiza un cupo respetando las reglas de negocio."""
+        """Actualiza un cupo verificando que el cupo exista, 
+        que no exista otro con los mismos parámetros y que la cantidad no 
+        sea inferior a las comidas autorizadas para esa fecha."""
 
         cupo = db.session.get(Cupo, id_cupo)
 
@@ -250,6 +252,7 @@ class CupoService:
     
     @staticmethod
     def eliminar_cupo(id_cupo: int) -> tuple[bool, Optional[str], int]:
+        """Elimina un cupo si existe y no está asociado a otros registros."""
         cupo = db.session.get(Cupo, id_cupo)
 
         if cupo is None:
