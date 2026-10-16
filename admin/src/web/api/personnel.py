@@ -70,23 +70,6 @@ def get_one(personnel_id):
     current_app.logger.info(f"API - El usuario {user_identifier} consultó el detalle del personal ID {personnel_id}.")
     return jsonify(persona.to_dict()), 200
 
-
-@bp.route("/personnel-types", methods=["GET"])
-@api_permiso_requerido("personnel_type_index")
-def get_types():
-    """
-    Endpoint API REST para devolver el catálogo de tipos de personal.
-
-    Args:
-        Ninguno.
-
-    Returns:
-        Response: JSON con la lista de tipos de personal y código HTTP 200.
-    """
-    types = personnel_services.list_personnel_types()
-    return jsonify([t.to_dict() for t in types]), 200
-
-
 @bp.route("/sectors/<int:sector_id>/personnel", methods=["GET"])
 @api_permiso_requerido("personnel_index")
 def get_by_sector(sector_id):
