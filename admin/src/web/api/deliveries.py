@@ -22,22 +22,24 @@ def listar_entregas():
     """
     GET /api/deliveries - Lista entregas registradas.
 
-    Query params (opcionales): fecha (YYYY-MM-DD), sector_id, tipo_comida, page, per_page.
+    Query params (opcionales): fecha (YYYY-MM-DD), sector_id, tipo_comida, page.
     Sector Comedor: si no envía fecha, ve las del día (turno en curso).
 
     Respuesta: {"items", "total", "page", "pages", "per_page"}.
     """
     fecha_por_defecto = date.today() if g.usuario.rol.nombre == SECTOR_COMEDOR else None
     filtros, paginacion, errores_validacion = validar_filtros_listado(
-                                                                    request.args,
-                                                                     fecha_por_defecto)
+        request.args, fecha_por_defecto)
     if errores_validacion:
+        current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros de búsqueda inválidos.",
                                   details=errores_validacion)
 
     entregas, total, per_page = EntregaService.listar_entregas(**filtros, **paginacion)
     pages = (total + per_page - 1) // per_page if total else 1
 
+    current_app.logger.info("Usuario %s listó entregas %s (%s en total)",
+                            g.usuario.id, filtros, total)
     return jsonify({
         "items": [EntregaService.serializar_entrega(e) for e in entregas],
         "total": total,
@@ -68,6 +70,7 @@ def registrar_entrega():
     """
     datos, errores_validacion = validar_nueva_entrega(request.get_json(silent=True))
     if errores_validacion:
+        current_app.logger.info("Datos inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(
             description="Datos de la entrega inválidos.",
             details=errores_validacion)
@@ -102,7 +105,10 @@ def obtener_entrega(delivery_id):
     """
     entrega = EntregaService.obtener_entrega(delivery_id)
     if not entrega:
+        current_app.logger.info("Entrega %s no encontrada", delivery_id)
         return errors.not_found()
+
+    current_app.logger.info("Usuario %s consultó la entrega %s", g.usuario.id, delivery_id)
 
     return jsonify(EntregaService.serializar_entrega(entrega, completo=True)), 200
 
@@ -122,11 +128,13 @@ def resumen_entregas():
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
+        current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros del resumen inválidos.",
-                                   details=errores_validacion)
+                                 details=errores_validacion)
 
     resumen = EntregaService.resumen_entregas(**filtros)
-    current_app.logger.info("Usuario %s consultó el resumen de entregas %s", g.usuario.id, filtros)
+    current_app.logger.info("Usuario %s consultó el resumen de entregas %s",
+                             g.usuario.id, filtros)
 
     return jsonify({
         "filtros": {

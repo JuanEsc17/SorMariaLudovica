@@ -37,12 +37,15 @@ def resumen_pedidos():
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
+        current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros del resumen inválidos.",
-                                   details=errores_validacion)
+                                  details=errores_validacion)
 
     if g.usuario.rol.nombre == JEFE_SERVICIO:
-        if g.usuario.sector_id is None or filtros.get("sector_id") not in (None, g.usuario.sector_id):
-            current_app.logger.warning("Jefe %s pidió el resumen de otro sector", g.usuario.id)
+        if (g.usuario.sector_id is None
+                or filtros.get("sector_id") not in (None, g.usuario.sector_id)):
+            current_app.logger.warning("Jefe %s pidió el resumen de otro sector",
+                                        g.usuario.id)
             return errors.forbidden()
         filtros["sector_id"] = g.usuario.sector_id
 
@@ -72,8 +75,9 @@ def resumen_autorizaciones():
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
+        current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros del resumen inválidos.",
-                                   details=errores_validacion)
+                                  details=errores_validacion)
 
     grupos = resumen_service.resumen(**filtros)
     current_app.logger.info("Usuario %s consultó el resumen de autorizaciones %s",
@@ -113,13 +117,17 @@ def resumen_entregas():
     """
     filtros, errores_validacion = validar_filtros_resumen(request.args)
     if errores_validacion:
-        return errors.bad_request(description="Filtros del resumen inválidos.", details=errores_validacion)
+        current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
+        return errors.bad_request(description="Filtros del resumen inválidos.",
+                                  details=errores_validacion)
 
     grupos = resumen_service.resumen(**filtros)
-    current_app.logger.info("Usuario %s consultó el resumen de entregas %s", g.usuario.id, filtros)
+    current_app.logger.info("Usuario %s consultó el resumen de entregas %s",
+                             g.usuario.id, filtros)
 
     total_autorizadas = sum(grupo["autorizadas"] for grupo in grupos)
     total_entregadas = sum(grupo["entregadas"] for grupo in grupos)
+
     return jsonify({
         "filtros": _filtros_respuesta(filtros),
         "total_autorizadas": total_autorizadas,

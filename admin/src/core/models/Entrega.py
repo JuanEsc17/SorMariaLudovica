@@ -37,37 +37,46 @@ class Entrega(BaseModel):
     # Compatibilidad hacia atrás
     @property
     def delivered_by_user_id(self) -> int:
+        """Compatibilidad hacia atrás: devuelve el id del usuario que registró la entrega."""
         return self.usuario_entrega_id
 
     @delivered_by_user_id.setter
     def delivered_by_user_id(self, value: int) -> None:
+        """Compatibilidad hacia atrás: establece el id del usuario que registró la entrega."""
         self.usuario_entrega_id = value
 
     @property
     def picked_up_by_person_id(self) -> int:
+        """Compatibilidad hacia atrás: devuelve el id de la persona responsable que retira."""
         return self.personal_retiro_id
 
     @picked_up_by_person_id.setter
     def picked_up_by_person_id(self, value: int) -> None:
+        """Compatibilidad hacia atrás: establece el id de la persona responsable que retira."""
         self.personal_retiro_id = value
 
     @property
     def delivered_at(self) -> datetime:
+        """Compatibilidad hacia atrás: devuelve la fecha y hora de la entrega."""
         return self.fecha_entrega
 
     @property
     def delivered_by_user(self):
+        """Compatibilidad hacia atrás: devuelve el usuario que registró la entrega."""
         return self.usuario_entrega
 
     @property
     def picked_up_by_person(self):
+        """Compatibilidad hacia atrás: devuelve la persona responsable que retira."""
         return self.personal_retiro
 
     @property
     def details(self) -> List["DetalleEntrega"]:
+        """Compatibilidad hacia atrás: devuelve la lista de detalles de la entrega."""
         return self.detalles
 
     def __repr__(self) -> str:
+        """Representación en cadena del objeto Entrega."""
         return (
             f"<Entrega id={self.id} usuario_entrega_id={self.usuario_entrega_id} "
             f"personal_retiro_id={self.personal_retiro_id} fecha_entrega={self.fecha_entrega}>"

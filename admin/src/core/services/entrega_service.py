@@ -2,7 +2,8 @@
 from datetime import date
 from typing import List, Optional, Tuple
 
-from sqlalchemy.exc import IntegrityError
+from flask import current_app
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy import func
 
 from src.core.database import db
@@ -29,8 +30,9 @@ class EntregaService:
             for pid in ids
         )
 
+    # para el endpoint POST /api/deliveries
     @staticmethod
-    def registrar_entrega(# para el endpoint POST /api/deliveries
+    def registrar_entrega(
         usuario_id: int,
         tipo_comida: TipoComidaEnum,
         personas_ids: List[int],
@@ -101,12 +103,20 @@ class EntregaService:
         except IntegrityError:
             # Dos usuarios registraron la misma comida a la vez: detalle_pedido_id es UNIQUE
             db.session.rollback()
+            current_app.logger.warning(
+                "Entrega simultánea detectada (usuario %s, personas %s)", usuario_id, personas_ids
+            )
             return None, "La comida fue entregada por otra operación simultánea.", 409
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception("Error al registrar la entrega (usuario %s)", usuario_id)
+            raise
 
         return entrega, None, 201
 
+    # para el endpoint GET /api/deliveries
     @staticmethod
-    def listar_entregas(# para el endpoint GET /api/deliveries
+    def listar_entregas(
         fecha=None, sector_id=None, tipo_comida=None, page: int = 1, per_page: Optional[int] = None
     ) -> Tuple[List[Entrega], int, int]:
         """
@@ -189,11 +199,8 @@ class EntregaService:
         # Se muestran todas las comidas pedidas aunque tengan 0 autorizadas
         comidas = [tipo_comida] if tipo_comida else list(TipoComidaEnum)
         por_comida = {
-            comida: {"tipo_comida": comida.value,
-                      "autorizadas": 0,
-                        "entregadas": 0,
-                          "pendientes": 0,
-                            "por_menu": []}
+            comida: {"tipo_comida": comida.value, "autorizadas": 0, "entregadas": 0,
+                     "pendientes": 0, "por_menu": []}
             for comida in comidas
         }
         for comida, menu_id, menu_nombre, autorizadas, entregadas in filas:
