@@ -20,7 +20,7 @@ def api_sectors():
     """
     status_param = request.args.get('status')
 
-    sectores = obtener_sectores()
+    sectores = sorted(obtener_sectores(), key=lambda s: s.id)
 
     user = g.usuario
     current_app.logger.info("Usuario %s consultó los sectores", user.id)
