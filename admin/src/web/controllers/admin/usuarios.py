@@ -1,5 +1,5 @@
 """Controlador de la aplicación privada: módulo de usuarios."""
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from src.core.services.usuario_service import UsuarioService
 from src.core.models.Rol import Rol
 from src.core.models.Sector import Sector
@@ -166,5 +166,46 @@ def toggle_block(id_usuario: int):
     else:
         estado_str = "desbloqueado" if nuevo_estado else "bloqueado"
         flash(f"El usuario '{usuario.nombre} {usuario.apellido}' ha sido {estado_str}.", "success")
+
+    return redirect(url_for("usuarios.index"))
+
+@bp.route("/<int:id_usuario>/delete", methods=["POST"])
+@permission_required("user_destroy")
+def delete(id_usuario: int):
+    """Elimina al usuario si no tiene operaciones o lo desactiva si tiene historial."""
+
+    # Evitar que el usuario elimine su propia cuenta.
+    usuario_actual_id = session.get("user_id")
+
+    if usuario_actual_id is not None and str(usuario_actual_id) == str(id_usuario):
+        flash("No podés eliminar tu propia cuenta.", "danger")
+        return redirect(url_for("usuarios.index"))
+
+    usuario = UsuarioService.obtener_por_id(id_usuario)
+
+    if not usuario:
+        flash("El usuario no existe.", "warning")
+        return redirect(url_for("usuarios.index"))
+
+    nombre_completo = f"{usuario.nombre} {usuario.apellido}"
+
+    exito, accion, error = UsuarioService.eliminar_o_desactivar(id_usuario)
+
+    if not exito:
+        flash(error or "No se pudo procesar la solicitud.", "danger")
+
+    elif accion == "eliminado":
+        flash(
+            f"El usuario '{nombre_completo}' fue eliminado correctamente.",
+            "success",
+        )
+
+    elif accion == "desactivado":
+        flash(
+            f"El usuario '{nombre_completo}' tiene operaciones asociadas. "
+            "Por eso, no se eliminó: su cuenta fue desactivada para "
+            "conservar el historial.",
+            "warning",
+        )
 
     return redirect(url_for("usuarios.index"))

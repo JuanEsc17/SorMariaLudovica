@@ -2,7 +2,6 @@
 from flask import Blueprint, current_app, g, jsonify, request
 
 from src.core.services import comidas_autorizadas_service as service
-# de src/web/decorators/auth.py 
 from src.web.handlers import errors
 from src.web.decorators.auth import api_permiso_requerido
 from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
@@ -68,13 +67,21 @@ def comidas_autorizadas_persona(person_id):
     """
     persona = service.obtener_persona(person_id)
     if not persona:
+        current_app.logger.info("Persona %s no encontrada", person_id)
         return errors.not_found()
 
     fecha, errores_validacion = validar_fecha_persona(request.args)
     if errores_validacion:
+        current_app.logger.info("Fecha inválida en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Fecha inválida.", details=errores_validacion)
 
     filas = service.comidas_autorizadas_de_persona(person_id, fecha)
+
+    current_app.logger.info(
+        "Usuario %s consultó comidas autorizadas de persona %s (%s resultados)",
+        g.usuario.id, person_id, len(filas)
+    )
+
     return jsonify({
         "persona": service.serializar_persona(persona),
         "fecha": fecha.isoformat(),

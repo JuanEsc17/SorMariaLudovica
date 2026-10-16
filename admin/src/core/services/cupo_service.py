@@ -6,8 +6,10 @@ from sqlalchemy import func
 from src.core.database import db
 from src.core.models.Cupo import Cupo
 from src.core.models.Sector import Sector
-from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum
-from src.core.models.DetalleEntrega import DetalleEntrega
+from src.core.models.DetallePedido import DetallePedido, TipoComidaEnum, EstadoAutorizacionEnum
+from src.core.models.DetalleEntrega import DetalleEntrega 
+from src.core.models.Pedido import Pedido, EstadoPedidoEnum
+from sqlalchemy import func
 
 
 MAX_POR_PAGINA = 25
@@ -48,7 +50,7 @@ class CupoService:
         sector_id: Optional[int] = None,
         tipo_comida: Optional[TipoComidaEnum] = None,
     ) -> list[Cupo]:
-        """Obtiene cupos filtrando por sector y tipo de comida, si se especifican."""
+        """Obtiene cupos filtrando por sector y tipo de comida"""
         query = db.session.query(Cupo)
 
         if sector_id is not None:
@@ -74,7 +76,7 @@ class CupoService:
         tipo_comida: TipoComidaEnum,
         cantidad: int,
     ) -> tuple[Optional[Cupo], Optional[str], int]:
-        """Crea un cupo si los datos y las reglas de negocio son válidos."""
+        """Crea un cupo si los datos son válidos y no existe otro cupo para el mismo sector y tipo de comida."""
 
         error = CupoService.validar_datos(
             sector_id, tipo_comida, cantidad
@@ -125,31 +127,34 @@ class CupoService:
 
     
     @staticmethod
-    def _obtener_entregas_por_fecha(
+    def _obtener_autorizadas_por_fecha(
         sector_id: int,
         tipo_comida: TipoComidaEnum,
     ) -> list[tuple[object, int]]:
         """
-        Obtiene la cantidad de comidas entregadas por fecha,
+        Obtiene la cantidad de comidas autorizadas por fecha,
         para un sector y tipo de comida determinados.
         """
         return (
-            db.session.query(
-                DetallePedido.fecha,
-                func.count(DetalleEntrega.id),
-            )
-            .join(
-                DetalleEntrega,
-                DetalleEntrega.detalle_pedido_id == DetallePedido.id,
-            )
-            .filter(
-                DetallePedido.sector_id == sector_id,
-                DetallePedido.tipo_comida == tipo_comida,
-            )
-            .group_by(DetallePedido.fecha)
-            .order_by(DetallePedido.fecha)
-            .all()
+        db.session.query(
+            DetallePedido.fecha,
+            func.count(DetallePedido.id),
         )
+        .join(
+            Pedido,
+            Pedido.id == DetallePedido.pedido_id,
+        )
+        .filter(
+            DetallePedido.sector_id == sector_id,
+            DetallePedido.tipo_comida == tipo_comida,
+            DetallePedido.estado_autorizacion
+            == EstadoAutorizacionEnum.autorizada,
+            Pedido.estado == EstadoPedidoEnum.autorizado,
+        )
+        .group_by(DetallePedido.fecha)
+        .order_by(DetallePedido.fecha)
+        .all()
+    )
     
     @staticmethod
     def actualizar_cupo(
@@ -158,7 +163,9 @@ class CupoService:
         tipo_comida: TipoComidaEnum,
         cantidad: int,
     ) -> tuple[Optional[Cupo], Optional[str], int]:
-        """Actualiza un cupo respetando las reglas de negocio."""
+        """Actualiza un cupo verificando que el cupo exista, 
+        que no exista otro con los mismos parámetros y que la cantidad no 
+        sea inferior a las comidas autorizadas para esa fecha."""
 
         cupo = db.session.get(Cupo, id_cupo)
 
@@ -189,30 +196,34 @@ class CupoService:
                 409,
             )
 
-        # Verificar las entregas registradas para cada fecha.
+        # Verificar las comidas autorizadas para cada fecha.
         try:
-            entregas_por_fecha = CupoService._obtener_entregas_por_fecha(
+            autorizadas_por_fecha = (
+                CupoService._obtener_autorizadas_por_fecha(
                 sector_id, tipo_comida
             )
-        except SQLAlchemyError as e:
+            )
+        except SQLAlchemyError:
             db.session.rollback()
             current_app.logger.exception(
-                "Error al consultar las entregas para actualizar el cupo %s.",
-                id_cupo,
+                "Error al consultar las comidas autorizadas "
+                "para el sector %s y tipo de comida %s.",
+                sector_id,
+                tipo_comida,
             )
             return (
                 None,
-                "No se pudieron verificar las comidas entregadas.",
+                "No se pudieron verificar las comidas autorizadas.",
                 500,
             )
 
-        for fecha, total_entregado in entregas_por_fecha:
-            if cantidad < total_entregado:
+        for fecha, total_autorizado in autorizadas_por_fecha:
+            if cantidad < total_autorizado:
                 return (
                     None,
                     (
                         f"La cantidad solicitada ({cantidad}) no puede ser "
-                        f"inferior a las {total_entregado} comidas entregadas "
+                        f"inferior a las {total_autorizado} comidas autorizadas "
                         f"el {fecha.isoformat()} para ese sector y tipo de comida."
                     ),
                     400,
@@ -241,6 +252,7 @@ class CupoService:
     
     @staticmethod
     def eliminar_cupo(id_cupo: int) -> tuple[bool, Optional[str], int]:
+        """Elimina un cupo si existe y no está asociado a otros registros."""
         cupo = db.session.get(Cupo, id_cupo)
 
         if cupo is None:

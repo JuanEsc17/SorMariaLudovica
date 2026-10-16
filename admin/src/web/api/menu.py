@@ -1,10 +1,6 @@
-from flask import Blueprint, request, jsonify, session, current_app
-from src.web.handlers import errors
-from src.core.database import db
-from src.core.models.TipoMenu import TipoMenu
-from src.core.models.Usuario import Usuario
+from flask import Blueprint, jsonify, current_app, g
 from src.core import obtener_tipo_menues
-from src.web.decorators.auth import api_permiso_requerido, get_current_user
+from src.web.decorators.auth import api_permiso_requerido
 
 
 bp = Blueprint('menu', __name__)
@@ -19,6 +15,6 @@ def api_menu_types():
         - Lista de tipos de menu
     """
     menu_types = obtener_tipo_menues()
-    user = get_current_user()
+    user = g.usuario
     current_app.logger.info("Usuario %s consultó los tipos de menú", user.id)
     return jsonify([p.to_dict() for p in menu_types])
