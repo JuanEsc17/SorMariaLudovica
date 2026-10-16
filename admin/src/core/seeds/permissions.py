@@ -27,6 +27,7 @@ def seed_permissions():
         "personnel_new",
         "personnel_update",
         "personnel_destroy",
+        "personnel_import",
         # Usuarios
         "user_index",
         "user_new",
@@ -96,6 +97,7 @@ def seed_permissions():
             permisos_map["personnel_new"],
             permisos_map["personnel_update"],
             permisos_map["personnel_destroy"],
+            permisos_map["personnel_import"],
             # Comidas autorizadas, entregas y resúmenes
             permisos_map["authorized_meal_index"],
             permisos_map["authorized_meal_show"],
