@@ -1,10 +1,14 @@
 from typing import Optional, Tuple, Dict, Any
 from sqlalchemy import or_, asc, desc
 from werkzeug.security import generate_password_hash
+from sqlalchemy.exc import IntegrityError
 from src.core.database import db
 from src.core.models.Usuario import Usuario
 from src.core.models.Rol import Rol
 from src.core.models.Sector import Sector
+from src.core.models.Pedido import Pedido
+from src.core.models.DetallePedido import DetallePedido
+from src.core.models.Entrega import Entrega
 
 
 class UsuarioService:
@@ -211,3 +215,113 @@ class UsuarioService:
         usuario.activo = activo
         db.session.commit()
         return True, None
+
+    @staticmethod
+    def eliminar_o_desactivar(
+        id_usuario: int,
+    ) -> Tuple[bool, Optional[str], Optional[str]]:
+        """
+        Elimina al usuario si no tiene operaciones asociadas.
+        Si tiene operaciones, lo desactiva para conservar el historial.
+
+        Retorna: (éxito, acción realizada, mensaje de error).
+        La acción puede ser 'eliminado' o 'desactivado'.
+        """
+        usuario = db.session.get(Usuario, id_usuario)
+
+        if not usuario:
+            return False, None, "El usuario no existe."
+
+        # Comprobar si creó o autorizó algún pedido.
+        tiene_pedidos = (
+            db.session.query(Pedido.id)
+            .filter(
+                or_(
+                    Pedido.usuario_creador_id == id_usuario,
+                    Pedido.usuario_autorizador_id == id_usuario,
+                )
+            )
+            .first()
+            is not None
+        )
+
+        # Comprobar si autorizó algún detalle de pedido.
+        tiene_autorizaciones = (
+            db.session.query(DetallePedido.id)
+            .filter(
+                DetallePedido.usuario_autorizo_id == id_usuario
+            )
+            .first()
+            is not None
+        )
+
+        # Comprobar si registró alguna entrega.
+        tiene_entregas = (
+            db.session.query(Entrega.id)
+            .filter(Entrega.usuario_entrega_id == id_usuario)
+            .first()
+            is not None
+        )
+
+        tiene_operaciones = (
+            tiene_pedidos or tiene_autorizaciones or tiene_entregas
+        )
+
+        # Si tiene operaciones, preservar sus registros históricos.
+        if tiene_operaciones:
+            exito, error = UsuarioService.cambiar_estado_bloqueo(
+                id_usuario, False
+            )
+
+            if not exito:
+                return False, None, error
+            
+            return (
+                True,
+                "desactivado",
+                None,
+            )
+
+        # Intentar eliminar si no encontramos operaciones asociadas.
+
+        try:
+            db.session.delete(usuario)
+            db.session.commit()
+            return True, "eliminado", None
+
+        except IntegrityError:
+            # Si otra tabla tiene una FK que todavía no contemplamos.
+            db.session.rollback()
+
+            usuario = db.session.get(Usuario, id_usuario)
+
+            if not usuario:
+                return True, "eliminado", None
+
+            # Si existen referencias no contempladas, conservar la cuenta.
+            exito, error = UsuarioService.cambiar_estado_bloqueo(
+                id_usuario, False
+            )
+
+            if not exito:
+                return (
+                    False,
+                    None,
+                    "No se pudo eliminar la cuenta porque tiene "
+                    "referencias asociadas, y tampoco se pudo desactivar: "
+                    + error,
+                )
+
+            return (
+                True,
+                "desactivado",
+                None,
+            )
+
+        except Exception:
+            db.session.rollback()
+            return (
+                False,
+                None,
+                "Ocurrió un error al intentar eliminar el usuario.",
+            )

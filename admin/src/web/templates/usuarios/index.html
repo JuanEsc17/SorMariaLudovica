@@ -231,6 +231,22 @@
                                                 {% endif %}
                                             </button>
                                         </form>
+                                        {% if session.get("user_id")|string != u.id|string %}
+                                            <form
+                                                method="POST"
+                                                action="{{ url_for('usuarios.delete', id_usuario=u.id) }}"
+                                                onsubmit="return confirm(
+                                                    '¿Querés eliminar a este usuario? Si tiene operaciones asociadas, su cuenta se desactivará en lugar de eliminarse.'
+                                                );"
+                                            >
+                                                <button
+                                                    type="submit"
+                                                    class="btn btn--small btn--danger"
+                                                >
+                                                    Eliminar
+                                                </button>
+                                            </form>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>
