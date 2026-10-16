@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request, current_app
 from ...core.services import personnel_services
 from ...core.services.ajuste_service import AjusteService
-from ...web.decorators import api_permiso_requerido, g
+from ..decorators.auth import api_permiso_requerido, g
 from ..handlers import errors
 
 bp = Blueprint('personnel', __name__, url_prefix = "/api")

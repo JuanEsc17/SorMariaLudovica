@@ -59,18 +59,18 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
     query = query.where(Personal.activo == activo)
 
     # Ordenamiento por columnas
-    sort_by = filters.get("sort_by", "apellido")
-    order = filters.get("order", "asc")
+    order_by = filters.get("order_by", "apellido")
+    order_dir = filters.get("order_dir", "asc")
 
     column_mapping = {
         "apellido": Personal.apellido,
         "nombre": Personal.nombre,
         "dni": Personal.dni,
-        "created_at": Personal.id  # O la columna de fecha si la tienes mapeada
+        "fecha_creacion": Personal.fecha_creacion,  # O la columna de fecha si la tienes mapeada
     }
 
-    sort_column = column_mapping.get(sort_by, Personal.apellido)
-    if order == "desc":
+    sort_column = column_mapping.get(order_by, Personal.apellido)
+    if order_dir == "desc":
         query = query.order_by(desc(sort_column))
     else:
         query = query.order_by(asc(sort_column))

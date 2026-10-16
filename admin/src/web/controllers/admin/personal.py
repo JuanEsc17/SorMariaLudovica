@@ -6,7 +6,7 @@ from ....core.models.TipoPersonal import TipoPersonal
 from ....core.models.TipoMenu import TipoMenu
 from sqlalchemy import select
 from ....core.database import db
-from ...decorators import login_required, permission_required, get_current_user
+from ...decorators.auth import login_required, permission_required, get_current_user
 import io
 import csv
 
@@ -37,8 +37,8 @@ def index():
     estado_str = request.args.get("estado", "activo")
     
     # Parámetros de ordenamiento
-    sort_by = request.args.get("sort_by", "apellido")
-    order = request.args.get("order", "asc")
+    order_by = request.args.get("order_by", "apellido")
+    order_dir = request.args.get("order_dir", "asc")
 
     page = request.args.get("page", 1, type=int)
     
@@ -49,8 +49,8 @@ def index():
     filters = {
         "page": page,
         "per_page": per_page,
-        "sort_by": sort_by,
-        "order": order
+        "order_by": order_by,
+        "order_dir": order_dir
     }
     if q:
         filters["q"] = q
@@ -81,8 +81,8 @@ def index():
         "sector_id": sector_id or "",
         "tipo_personal_id": tipo_personal_id or "",
         "estado": estado_str,
-        "sort_by": sort_by,
-        "order": order
+        "order_by": order_by,
+        "order_dir": order_dir
     }
 
     sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
@@ -281,29 +281,33 @@ def detalle(id):
 @permission_required("personnel_import")
 def importar_csv():
     """
-    Muestra el formulario de importación masiva y procesa el archivo CSV recibido, 
-    informando el resumen de registros exitosos y errores encontrados.
+    Muestra el formulario de importación masiva (GET) y procesa el archivo CSV 
+    recibido (POST), informando el resumen de registros exitosos y errores 
+    encontrados mediante mensajes flash.
 
     Args:
-        Ninguno (utiliza request.files para capturar el archivo subido).
+        Ninguno explícito en la firma (utiliza internamente `request.files` para 
+        capturar el archivo CSV enviado por el formulario).
 
     Returns:
-        Response: Redirecciona o renderiza la vista con el reporte de la importación.
+        Response: Redirecciona a la vista de gestión de personal (`personal.index`) 
+        tras procesar el archivo, o renderiza el template del formulario de 
+        importación (`personal/importar.html`) si la petición es de tipo GET.
     """
     current_user = get_current_user()
 
     if request.method == "POST":
         if "file" not in request.files:
-            flash("No se ha seleccionado ningún archivo.", "error")
+            flash("No se ha seleccionado ningún archivo.", "danger")
             return redirect(request.url)
 
         file = request.files["file"]
         if file.filename == "":
-            flash("El archivo seleccionado no tiene nombre.", "error")
+            flash("El archivo seleccionado no tiene nombre.", "danger")
             return redirect(request.url)
 
         if not file.filename.endswith(".csv"):
-            flash("El archivo debe tener extensión .csv", "error")
+            flash("El archivo debe tener extensión .csv", "danger")
             return redirect(request.url)
 
         try:
@@ -313,16 +317,25 @@ def importar_csv():
             
             current_app.logger.info(f"Importación CSV finalizada. Exitosos: {exitosos}, Errores: {len(errores)}")
             
+            # Mensajes de éxito o resumen
             if exitosos > 0:
                 flash(f"Se importaron {exitosos} registros exitosamente.", "success")
+                
             if errores:
-                flash(f"Se detectaron {len(errores)} errores durante la importación.", "warning")
+                flash(f"Se detectaron {len(errores)} errores durante la importación:", "warning")
+                # Mostramos cada error detallado línea por línea
+                for error in errores:
+                    flash(error, "danger")
 
-            return render_template("personal/import_report.html", exitosos=exitosos, errores=errores)
+            if not exitosos and not errores:
+                flash("El archivo CSV está vacío o no contiene registros válidos.", "warning")
+
+            # Redirigimos de vuelta a la gestión de personal para ver los mensajes flash limpios
+            return redirect(url_for("personal.index"))
 
         except Exception as e:
             current_app.logger.error(f"Error crítico procesando CSV: {str(e)}")
-            flash(f"Ocurrió un error al procesar el archivo CSV: {str(e)}", "error")
+            flash("Ocurrió un error inesperado al procesar el archivo CSV.", "danger")
             return redirect(url_for("personal.index"))
 
     return render_template("personal/importar.html")
