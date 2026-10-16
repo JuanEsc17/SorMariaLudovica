@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify, current_app, g
 from src.web.handlers import errors
 from src.core import obtener_sectores
+from src.core.services import personnel_services
 from src.web.decorators.auth import api_permiso_requerido
 from src.web.validators.authorization_validator import _es_entero_positivo
 
@@ -52,3 +53,23 @@ def api_sectors_id(id):
     if not sector:
         return errors.not_found(None)
     return jsonify(sector.to_dict())
+
+@bp.route("/<int:sector_id>/personnel", methods=["GET"])
+@api_permiso_requerido("personnel_index")
+def get_by_sector(sector_id):
+    """
+    Endpoint API REST para devolver el personal de un sector específico.
+
+    Args:
+        sector_id (int): ID del sector.
+
+    Returns:
+        Response: JSON con la lista de personal activo del sector o respuesta de error (403, 404).
+    """
+    current_user = g.usuario
+    personal, error_msg, status_code = personnel_services.list_personnel_by_sector(sector_id, current_user=current_user)
+    if status_code == 403:
+        return errors.forbidden(description=error_msg)
+    if status_code == 404:
+        return errors.not_found(description=error_msg)
+    return jsonify([p.to_dict() for p in personal]), 200

@@ -5,7 +5,7 @@ from src.web.handlers import errors
 
 bp = Blueprint('personnel_types', __name__)
 
-@bp.route("/")
+@bp.route("/", strict_slashes=False)
 @api_permiso_requerido("personnel_type_index")
 def get_types():
     """
