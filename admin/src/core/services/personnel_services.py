@@ -50,9 +50,15 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
         )
 
     if filters.get("sector_id"):
-        query = query.where(Personal.sector_id == filters["sector_id"])
+        try:
+            query = query.where(Personal.sector_id == int(filters["sector_id"]))
+        except (ValueError, TypeError):
+            pass
     if filters.get("tipo_personal_id"):
-        query = query.where(Personal.tipo_personal_id == filters["tipo_personal_id"])
+        try:
+            query = query.where(Personal.tipo_personal_id == int(filters["tipo_personal_id"]))
+        except (ValueError, TypeError):
+            pass
 
     # Estado: Por defecto solo personas activas.
     activo = str(filters.get("activo", "true")).lower() == "true"
