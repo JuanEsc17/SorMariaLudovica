@@ -26,4 +26,10 @@ def obtener_configuracion_sistema():
 
 def obtener_jefes_servicio():
     """Obtiene todos los jefes de servicio de la base de datos."""
-    return db.session.query(Usuario).join(Usuario.rol).filter(Rol.nombre == "Jefe de Servicio").all()
+    return (
+        db.session.query(Usuario)
+        .join(Usuario.rol)
+        .filter(Rol.nombre == "Jefe de Servicio")
+        .order_by(Usuario.nombre.asc(), Usuario.apellido.asc())
+        .all()
+    )
