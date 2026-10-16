@@ -84,7 +84,16 @@
         <table>
             <thead>
                 <tr>
-                    <th>DNI</th>
+                    <!-- Encabezado con Orden por DNI -->
+                    <th>
+                        {% set dir_dni = 'desc' if (filtros.order_by == 'dni' and filtros.order_dir == 'asc') else 'asc' %}
+                        <a href="{{ url_for('personal.index', page=paginacion.pagina, q=filtros.q, sector_id=filtros.sector_id, tipo_personal_id=filtros.tipo_personal_id, estado=filtros.estado, order_by='dni', order_dir=dir_dni) }}">
+                            DNI
+                            {% if filtros.order_by == 'dni' %}
+                            {{ '▲' if filtros.order_dir == 'asc' else '▼' }}
+                            {% endif %}
+                        </a>
+                    </th>
                     
                     <!-- Encabezado con Orden por Apellido y Nombre -->
                     <th>

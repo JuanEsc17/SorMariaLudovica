@@ -1,5 +1,6 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
 from ....core.services import personnel_services
+from ....core.services.ajuste_service import AjusteService
 from ....core.models.Sector import Sector
 from ....core.models.TipoPersonal import TipoPersonal
 from ....core.models.TipoMenu import TipoMenu
@@ -8,7 +9,6 @@ from ....core.database import db
 from ...decorators.auth import login_required, permission_required, get_current_user
 import io
 import csv
-import logging
 
 bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 
@@ -18,10 +18,11 @@ bp = Blueprint("personal", __name__, url_prefix="/admin/personal")
 @permission_required("personnel_index")
 def index():
     """
-    Muestra el listado de personal aplicando filtros, ordenamiento y paginación.
+    Muestra el listado de personal aplicando filtros, ordenamiento, paginación dinámica y RBAC.
 
     Args:
-        Ninguno (utiliza request.args para extraer los parámetros de consulta de la URL).
+        Ninguno (utiliza request.args para extraer los parámetros de consulta de la URL: 
+        q, sector_id, tipo_personal_id, estado, sort_by, order, page).
 
     Returns:
         Response: Renderiza la plantilla HTML 'personal/index.html' con la lista paginada de personal, 
@@ -34,11 +35,23 @@ def index():
     sector_id = request.args.get("sector_id", type=int)
     tipo_personal_id = request.args.get("tipo_personal_id", type=int)
     estado_str = request.args.get("estado", "activo")
+    
+    # Parámetros de ordenamiento
+    order_by = request.args.get("order_by", "apellido")
+    order_dir = request.args.get("order_dir", "asc")
 
     page = request.args.get("page", 1, type=int)
-    per_page = 25
+    
+    # Paginación dinámica según configuración del sistema
+    default_per_page = AjusteService.items_por_pagina()
+    per_page = int(request.args.get("per_page", default_per_page))
 
-    filters = {"page": page, "per_page": per_page}
+    filters = {
+        "page": page,
+        "per_page": per_page,
+        "order_by": order_by,
+        "order_dir": order_dir
+    }
     if q:
         filters["q"] = q
     if sector_id:
@@ -52,7 +65,7 @@ def index():
         filters["activo"] = "false"
 
     results, total = personnel_services.list_all_personnel(filters, current_user=current_user)
-    logging.info(f"El usuario {user_identifier} consultó el listado de personal (Total resultados: {total}).")
+    current_app.logger.info(f"El usuario {user_identifier} consultó el listado de personal (Total resultados: {total}).")
 
     total_paginas = (total + per_page - 1) // per_page if total > 0 else 1
     paginacion = {
@@ -67,7 +80,9 @@ def index():
         "q": q,
         "sector_id": sector_id or "",
         "tipo_personal_id": tipo_personal_id or "",
-        "estado": estado_str
+        "estado": estado_str,
+        "order_by": order_by,
+        "order_dir": order_dir
     }
 
     sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
@@ -114,10 +129,10 @@ def nuevo():
             "sector_id": request.form.get("sector_id", type=int) if request.form.get("sector_id") else None
         }
 
-        new_person, errors = personnel_services.create_personnel(data)
+        new_person, errors, status_code = personnel_services.create_personnel(data)
 
         if errors:
-            logging.warning(f"Fallo en la creación manual de personal por {user_identifier}: {errors}")
+            current_app.logger.warning(f"Fallo en la creación manual de personal por {user_identifier}: {errors}")
             return render_template(
                 "personal/nuevo.html",
                 sectores=sectores,
@@ -127,7 +142,8 @@ def nuevo():
                 form_data=data
             )
 
-        logging.info(f"Personal creado con éxito por {user_identifier} (ID: {new_person.id}).")
+        current_app.logger.info(f"Personal creado con éxito por {user_identifier} (ID: {new_person.id}).")
+        flash("Personal registrado exitosamente.", "success")
         return redirect(url_for("personal.index"))
 
     return render_template(
@@ -160,7 +176,7 @@ def editar(id):
     persona, error = personnel_services.get_personnel_by_id(id, current_user=current_user)
 
     if error == "FORBIDDEN":
-        logging.warning(f"Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó editar el personal ID {id}.")
+        current_app.logger.warning(f"Acceso denegado (FORBIDDEN): El usuario {user_identifier} intentó editar el personal ID {id}.")
         flash("No tiene permisos para modificar este integrante del personal.", "error")
         return redirect(url_for("personal.index"))
     if not persona:
@@ -180,6 +196,7 @@ def editar(id):
         updated_persona, errors, status_code = personnel_services.update_personnel(id, data, current_user=current_user)
 
         if errors:
+            current_app.logger.warning(f"Error al actualizar personal ID {id} por {user_identifier}: {errors}")
             sectores = db.session.scalars(select(Sector).filter_by(activo=True)).all()
             tipos_personal = db.session.scalars(select(TipoPersonal)).all()
             tipos_menu = db.session.scalars(select(TipoMenu)).all()
@@ -264,39 +281,61 @@ def detalle(id):
 @permission_required("personnel_import")
 def importar_csv():
     """
-    Muestra el formulario de importación masiva y procesa el archivo CSV recibido.
+    Muestra el formulario de importación masiva (GET) y procesa el archivo CSV 
+    recibido (POST), informando el resumen de registros exitosos y errores 
+    encontrados mediante mensajes flash.
 
     Args:
-        Ninguno (utiliza request.files para capturar el archivo subido).
+        Ninguno explícito en la firma (utiliza internamente `request.files` para 
+        capturar el archivo CSV enviado por el formulario).
 
     Returns:
-        Response: Redirecciona al listado de personal tras procesar el archivo.
+        Response: Redirecciona a la vista de gestión de personal (`personal.index`) 
+        tras procesar el archivo, o renderiza el template del formulario de 
+        importación (`personal/importar.html`) si la petición es de tipo GET.
     """
     current_user = get_current_user()
 
     if request.method == "POST":
         if "file" not in request.files:
-            flash("No se ha seleccionado ningún archivo.", "error")
+            flash("No se ha seleccionado ningún archivo.", "danger")
             return redirect(request.url)
 
         file = request.files["file"]
         if file.filename == "":
-            flash("El archivo seleccionado no tiene nombre.", "error")
+            flash("El archivo seleccionado no tiene nombre.", "danger")
             return redirect(request.url)
 
         if not file.filename.endswith(".csv"):
-            flash("El archivo debe tener extensión .csv", "error")
+            flash("El archivo debe tener extensión .csv", "danger")
             return redirect(request.url)
 
         try:
             stream = io.TextIOWrapper(file.stream, encoding="utf-8")
             csv_reader = csv.DictReader(stream)
             exitosos, errores = personnel_services.import_personnel_from_csv(csv_reader, current_user=current_user)
-            logging.info(f"Importación CSV finalizada. Exitosos: {exitosos}, Errores: {len(errores)}")
-        except Exception as e:
-            logging.error(f"Error crítico procesando CSV: {str(e)}")
-            flash(f"Ocurrió un error al procesar el archivo CSV: {str(e)}", "error")
+            
+            current_app.logger.info(f"Importación CSV finalizada. Exitosos: {exitosos}, Errores: {len(errores)}")
+            
+            # Mensajes de éxito o resumen
+            if exitosos > 0:
+                flash(f"Se importaron {exitosos} registros exitosamente.", "success")
+                
+            if errores:
+                flash(f"Se detectaron {len(errores)} errores durante la importación:", "warning")
+                # Mostramos cada error detallado línea por línea
+                for error in errores:
+                    flash(error, "danger")
 
-        return redirect(url_for("personal.index"))
+            if not exitosos and not errores:
+                flash("El archivo CSV está vacío o no contiene registros válidos.", "warning")
+
+            # Redirigimos de vuelta a la gestión de personal para ver los mensajes flash limpios
+            return redirect(url_for("personal.index"))
+
+        except Exception as e:
+            current_app.logger.error(f"Error crítico procesando CSV: {str(e)}")
+            flash("Ocurrió un error inesperado al procesar el archivo CSV.", "danger")
+            return redirect(url_for("personal.index"))
 
     return render_template("personal/importar.html")
