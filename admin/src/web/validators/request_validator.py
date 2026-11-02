@@ -175,5 +175,82 @@ def validar_creacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, A
 
 
 def validar_modificacion_pedido(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Valida los datos enviados en el cuerpo JSON para modificar un pedido existente"""
-    return validar_creacion_pedido(data)
+    """Valida los datos enviados en el cuerpo JSON para modificar un pedido existente (un único día)."""
+    if not isinstance(data, dict):
+        return {}, {"body": "El cuerpo de la solicitud debe ser un objeto JSON válido."}
+
+    errores: Dict[str, Any] = {}
+    limpio: Dict[str, Any] = {}
+
+    # 1. Periodicidad (opcional en PUT, por defecto diaria para pedidos individuales)
+    if "periodicidad" in data and data["periodicidad"] is not None:
+        periodicidad_raw = str(data["periodicidad"]).lower().strip()
+        if periodicidad_raw not in PERIODICIDADES_VALIDAS:
+            errores["periodicidad"] = f"Periodicidad inválida. Debe ser una de: {list(PERIODICIDADES_VALIDAS)}."
+        else:
+            limpio["periodicidad"] = PeriodicidadEnum(periodicidad_raw)
+    else:
+        limpio["periodicidad"] = PeriodicidadEnum.diaria
+
+    # 2. Fechas (opcional en PUT; si se envían, deben coincidir en un único día)
+    fecha_unica = data.get("fecha")
+    fecha_desde_raw = data.get("fecha_desde", fecha_unica)
+    fecha_hasta_raw = data.get("fecha_hasta", fecha_unica)
+
+    if fecha_desde_raw is not None or fecha_hasta_raw is not None:
+        f_desde, err_desde = _parsear_fecha(fecha_desde_raw)
+        f_hasta, err_hasta = _parsear_fecha(fecha_hasta_raw)
+        if err_desde:
+            errores["fecha_desde"] = err_desde
+        if err_hasta:
+            errores["fecha_hasta"] = err_hasta
+        if f_desde and f_hasta:
+            if f_desde != f_hasta:
+                errores["fechas"] = "Al modificar un pedido individual, la fecha debe ser un único día."
+            else:
+                limpio["fecha_desde"] = f_desde
+                limpio["fecha_hasta"] = f_hasta
+
+    # 3. Validar comidas y comensales
+    comidas_data = data.get("comidas") or data.get("detalle")
+    if not isinstance(comidas_data, dict):
+        errores["comidas"] = "Debe proporcionar el detalle por comidas como un objeto con listas de IDs de personas."
+    else:
+        comidas_limpias: Dict[TipoComidaEnum, List[int]] = {}
+        errores_comidas: Dict[str, str] = {}
+        total_personas_cargadas = 0
+
+        for comida_str, personas_ids in comidas_data.items():
+            comida_lower = str(comida_str).lower().strip()
+            if comida_lower not in COMIDAS_VALIDAS:
+                errores_comidas[comida_str] = f"Tipo de comida desconocido. Permitidos: {list(COMIDAS_VALIDAS)}."
+                continue
+
+            if not isinstance(personas_ids, list):
+                errores_comidas[comida_str] = "La lista de personas debe ser un array de IDs numéricos."
+                continue
+
+            ids_limpios: List[int] = []
+            for item in personas_ids:
+                if _es_entero_positivo(item):
+                    ids_limpios.append(int(item))
+                else:
+                    errores_comidas[comida_str] = f"El ID de persona '{item}' no es válido."
+                    break
+
+            # Evitar personas duplicadas para la misma comida dentro del mismo envío
+            if len(ids_limpios) != len(set(ids_limpios)):
+                errores_comidas[comida_str] = "No se permiten personas repetidas en la misma comida."
+                continue
+
+            comidas_limpias[TipoComidaEnum(comida_lower)] = ids_limpios
+            total_personas_cargadas += len(ids_limpios)
+
+        if errores_comidas:
+            errores["comidas"] = errores_comidas
+        elif total_personas_cargadas == 0:
+            errores["comidas"] = "Debe incluir al menos una persona en al menos una comida para modificar el pedido."
+        else:
+            limpio["comidas"] = comidas_limpias
+
+    return limpio, errores

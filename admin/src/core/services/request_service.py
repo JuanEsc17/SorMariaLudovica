@@ -1,7 +1,7 @@
 """Lógica de negocio y reglas del dominio para pedidos de comidas (requests)."""
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from flask import current_app
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import joinedload
@@ -97,7 +97,7 @@ def obtener_pedido(pedido_id: int, sector_id: int) -> Tuple[Optional[dict], Opti
     return _serializar_pedido_completo(pedido), None, 200
 
 def crear_pedido(
-    sector_id: int, usuario_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
+    sector_id: int, usuario_id: int, datos: dict) -> Tuple[Optional[Any], Optional[str], int, Optional[Any]]:
     """Crea un nuevo pedido de comida para un sector calculando cupos automáticamente."""
     f_desde = datos["fecha_desde"]
     f_hasta = datos["fecha_hasta"]
@@ -110,14 +110,21 @@ def crear_pedido(
             "Usuario %s intentó crear un pedido en el sector inactivo %s",
             usuario_id, sector_id,
         )
-        return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409
-    # Regla: no debe existir otro pedido vigente del sector en esas fechas
-    if _hay_conflicto_fechas(sector_id, f_desde, f_hasta):
+        return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409, None
+    # Regla: si alguno de los días del período ya tiene pedido para el sector,
+    # no se registra ningún día de la carga (409 indicando fechas y request_id existentes).
+    conflictos = _buscar_conflictos_fechas(sector_id, f_desde, f_hasta)
+    if conflictos:
+        fechas_desc = ", ".join(f"{c['fecha']} (pedido #{c['request_id']})" for c in conflictos)
         current_app.logger.warning(
-            "Usuario %s: conflicto de fechas al crear pedido (sector %s, %s a %s)",
-            usuario_id, sector_id, f_desde, f_hasta,
+            "Usuario %s: conflicto de fechas al crear pedido (sector %s): %s",
+            usuario_id, sector_id, fechas_desc,
         )
-        return None, "Ya existe un pedido para este sector que coincide con las fechas indicadas.", 409
+        mensaje = (
+            f"Ya existen pedidos registrados para este sector en las siguientes fechas: {fechas_desc}. "
+            f"Para agregar comidas o personas use PUT /api/requests/{{request_id}}."
+        )
+        return None, mensaje, 409, conflictos
 
     # Validar las personas a incluir en el pedido
     personas_dict, error, status = _validar_personas(comidas_data, sector_id)
@@ -126,7 +133,7 @@ def crear_pedido(
             "Usuario %s: personas inválidas al crear pedido (sector %s): %s",
             usuario_id, sector_id, error,
         )
-        return None, error, status
+        return None, error, status, None
 
     # Regla: una persona no puede solicitarse dos veces para la misma fecha y comida
     mensaje = _persona_ya_solicitada(comidas_data, f_desde, f_hasta)
@@ -135,51 +142,66 @@ def crear_pedido(
             "Usuario %s: solicitud duplicada al crear pedido (sector %s): %s",
             usuario_id, sector_id, mensaje,
         )
-        return None, mensaje, 409
-    
-    nuevo_pedido = Pedido(
-        sector_id=sector_id,
-        usuario_creador_id=usuario_id,
-        periodicidad=datos["periodicidad"],
-        fecha_desde=f_desde,
-        fecha_hasta=f_hasta,
-        estado=EstadoPedidoEnum.confirmado,
-    )
-   
+        return None, mensaje, 409, None
+
+    dias_total = (f_hasta - f_desde).days + 1
+    pedidos_creados: List[Pedido] = []
+
     try:
-        db.session.add(nuevo_pedido)
-        db.session.flush()
-        _generar_detalles_pedido(nuevo_pedido, comidas_data, personas_dict, sector_id, f_desde, f_hasta)
+        for offset in range(dias_total):
+            fecha_actual = f_desde + timedelta(days=offset)
+            nuevo_pedido = Pedido(
+                sector_id=sector_id,
+                usuario_creador_id=usuario_id,
+                periodicidad=datos["periodicidad"],
+                fecha_desde=fecha_actual,
+                fecha_hasta=fecha_actual,
+                estado=EstadoPedidoEnum.confirmado,
+            )
+            db.session.add(nuevo_pedido)
+            db.session.flush()
+            _generar_detalles_pedido(
+                nuevo_pedido, comidas_data, personas_dict, sector_id, fecha_actual, fecha_actual
+            )
+            pedidos_creados.append(nuevo_pedido)
+
         db.session.commit()
     except Exception:
         db.session.rollback()
         current_app.logger.exception(
             "Error al crear el pedido (sector %s, usuario %s)", sector_id, usuario_id
         )
-        return None, "No se pudo registrar el pedido. Intente nuevamente.", 500
+        return None, "No se pudo registrar el pedido. Intente nuevamente.", 500, None
 
-    current_app.logger.info(
-        "Pedido %s creado por el usuario %s (sector %s, %s a %s)",
-        nuevo_pedido.id, usuario_id, sector_id, f_desde, f_hasta,
-    )
-    return _serializar_pedido_completo(nuevo_pedido), None, 201
+    for p in pedidos_creados:
+        current_app.logger.info(
+            "Pedido %s creado por el usuario %s (sector %s, fecha %s)",
+            p.id, usuario_id, sector_id, p.fecha_desde,
+        )
+
+    if dias_total == 1:
+        resultado = _serializar_pedido_completo(pedidos_creados[0])
+    else:
+        resultado = [_serializar_pedido_completo(p) for p in pedidos_creados]
+
+    return resultado, None, 201, None
 
 def modificar_pedido(
-    pedido_id: int, sector_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int]:
+    pedido_id: int, sector_id: int, datos: dict) -> Tuple[Optional[dict], Optional[str], int, Optional[Any]]:
     """Modifica un pedido en estado confirmado recalculando cupos Regular/Excepción."""
     pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
         current_app.logger.warning(
             "Sector %s intentó modificar un pedido inexistente: %s", sector_id, pedido_id
         )
-        return None, "El pedido no existe.", 404
-    
+        return None, "El pedido no existe.", 404, None
+
     if pedido.sector_id != sector_id:
         current_app.logger.warning(
             "Sector %s intentó modificar el pedido %s del sector %s",
             sector_id, pedido_id, pedido.sector_id,
         )
-        return None, "No tiene permisos para modificar un pedido de otro sector.", 403
+        return None, "No tiene permisos para modificar un pedido de otro sector.", 403, None
 
     # Regla: solo puede modificarse un pedido en estado 'confirmado'
     if pedido.estado != EstadoPedidoEnum.confirmado:
@@ -191,6 +213,7 @@ def modificar_pedido(
             None,
             f"El pedido no puede modificarse porque ya se encuentra en estado '{pedido.estado.value}'.",
             409,
+            None,
         )
 
     # Regla: el sector debe estar activo
@@ -200,19 +223,21 @@ def modificar_pedido(
             "Intento de modificar el pedido %s con el sector %s inactivo",
             pedido_id, sector_id,
         )
-        return None, "El sector está inactivo y no puede modificar pedidos.", 409
+        return None, "El sector está inactivo y no puede modificar pedidos.", 409, None
 
-    f_desde = datos["fecha_desde"]
-    f_hasta = datos["fecha_hasta"]
+    f_desde = datos.get("fecha_desde", pedido.fecha_desde)
+    f_hasta = datos.get("fecha_hasta", pedido.fecha_hasta)
     comidas_data = datos["comidas"]
 
     # Si cambiaron las fechas, no deben colisionar con otro pedido del sector
-    if _hay_conflicto_fechas(sector_id, f_desde, f_hasta, excluir_id=pedido_id):
+    conflictos = _buscar_conflictos_fechas(sector_id, f_desde, f_hasta, excluir_id=pedido_id)
+    if conflictos:
         current_app.logger.warning(
             "Conflicto de fechas al modificar el pedido %s (%s a %s)",
             pedido_id, f_desde, f_hasta,
         )
-        return None, "El nuevo rango de fechas entra en conflicto con otro pedido del sector.", 409
+        mensaje = f"La fecha indicada entra en conflicto con otro pedido existente (pedido #{conflictos[0]['request_id']})."
+        return None, mensaje, 409, conflictos
 
     # Validar personas para recalcular cupos y condiciones (Regular/Excepción)
     personas_dict, error, status = _validar_personas(comidas_data, sector_id)
@@ -220,7 +245,7 @@ def modificar_pedido(
         current_app.logger.warning(
             "Personas inválidas al modificar el pedido %s: %s", pedido_id, error
         )
-        return None, error, status
+        return None, error, status, None
 
     # Validar duplicados contra otros pedidos
     mensaje = _persona_ya_solicitada(comidas_data, f_desde, f_hasta, excluir_id=pedido_id)
@@ -228,24 +253,29 @@ def modificar_pedido(
         current_app.logger.warning(
             "Solicitud duplicada al modificar el pedido %s: %s", pedido_id, mensaje
         )
-        return None, mensaje, 409
+        return None, mensaje, 409, None
+
     try:
-        pedido.periodicidad = datos["periodicidad"]
+        if "periodicidad" in datos:
+            pedido.periodicidad = datos["periodicidad"]
         pedido.fecha_desde = f_desde
         pedido.fecha_hasta = f_hasta
-        pedido.detalles.clear()
-        db.session.flush()
-        _generar_detalles_pedido(pedido, comidas_data, personas_dict, sector_id, f_desde, f_hasta)
+
+        # Regla: las solicitudes que se mantienen conservan su orden de incorporación
+        # y las nuevas se agregan al final. Si se quita una regular, la primera excepción pasa a ser regular.
+        _actualizar_detalles_con_orden_incorporacion(
+            pedido, comidas_data, personas_dict, sector_id, f_desde
+        )
         db.session.commit()
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Error al modificar el pedido %s", pedido_id)
-        return None, "No se pudo actualizar el pedido. Intente nuevamente.", 500
+        return None, "No se pudo actualizar el pedido. Intente nuevamente.", 500, None
 
     current_app.logger.info(
         "Pedido %s modificado (sector %s, %s a %s)", pedido_id, sector_id, f_desde, f_hasta
     )
-    return _serializar_pedido_completo(pedido), None, 200
+    return _serializar_pedido_completo(pedido), None, 200, None
 
 
 def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str], int]:
@@ -297,10 +327,16 @@ def _persona_ya_solicitada(
     para la misma fecha y comida en un pedido no rechazado; None si no hay conflicto."""
     for comida, personas_ids in comidas_data.items():
         stmt = (
-            select(Personal.apellido, Personal.nombre, DetallePedido.fecha)
+            select(
+                Personal.apellido,
+                Personal.nombre,
+                DetallePedido.fecha,
+                Sector.nombre.label("sector_nombre"),
+            )
             .select_from(DetallePedido)
             .join(Personal, Personal.id == DetallePedido.personal_id)
             .join(Pedido, Pedido.id == DetallePedido.pedido_id)
+            .join(Sector, Sector.id == DetallePedido.sector_id)
             .where(
                 DetallePedido.personal_id.in_(personas_ids),
                 DetallePedido.tipo_comida == comida,
@@ -313,21 +349,52 @@ def _persona_ya_solicitada(
 
         fila = db.session.execute(stmt).first()
         if fila:
-            return (f"{fila.apellido}, {fila.nombre} ya está solicitado para "
-                    f"{comida.value} del {fila.fecha:%d/%m/%Y}.")
+            return (
+                f"{fila.apellido}, {fila.nombre} ya está solicitado para "
+                f"{comida.value} del {fila.fecha:%d/%m/%Y} en el sector {fila.sector_nombre}."
+            )
     return None
 
-def _hay_conflicto_fechas(sector_id: int, desde: date, hasta: date, excluir_id: Optional[int] = None) -> bool:
-    """True si el sector ya tiene un pedido vigente que se superpone con el rango."""
-    stmt = select(Pedido.id).where(
-        Pedido.sector_id == sector_id,
-        Pedido.estado != EstadoPedidoEnum.rechazado,
-        Pedido.fecha_desde <= hasta,
-        Pedido.fecha_hasta >= desde,
+def _buscar_conflictos_fechas(
+    sector_id: int, desde: date, hasta: date, excluir_id: Optional[int] = None
+) -> List[Dict[str, Any]]:
+    """Busca si alguna fecha del rango ya tiene un pedido no rechazado para el sector.
+    Devuelve la lista de conflictos: [{'fecha': 'YYYY-MM-DD', 'request_id': int}, ...]
+    """
+    stmt = (
+        select(Pedido)
+        .where(
+            Pedido.sector_id == sector_id,
+            Pedido.estado != EstadoPedidoEnum.rechazado,
+            Pedido.fecha_desde <= hasta,
+            Pedido.fecha_hasta >= desde,
+        )
+        .order_by(Pedido.fecha_desde.asc(), Pedido.id.asc())
     )
     if excluir_id is not None:
         stmt = stmt.where(Pedido.id != excluir_id)
-    return db.session.execute(stmt).first() is not None
+
+    pedidos_existentes = db.session.execute(stmt).scalars().all()
+    if not pedidos_existentes:
+        return []
+
+    conflictos = []
+    dias_total = (hasta - desde).days + 1
+    for offset in range(dias_total):
+        dia = desde + timedelta(days=offset)
+        for p in pedidos_existentes:
+            if p.fecha_desde <= dia <= p.fecha_hasta:
+                conflictos.append({
+                    "fecha": dia.isoformat(),
+                    "request_id": p.id,
+                })
+                break
+
+    return conflictos
+
+def _hay_conflicto_fechas(sector_id: int, desde: date, hasta: date, excluir_id: Optional[int] = None) -> bool:
+    """True si el sector ya tiene un pedido vigente que se superpone con el rango."""
+    return len(_buscar_conflictos_fechas(sector_id, desde, hasta, excluir_id)) > 0
 
 def _validar_personas(
     comidas_data: Dict[TipoComidaEnum, List[int]], sector_id: int
@@ -376,7 +443,8 @@ def _generar_detalles_pedido(
         fecha_actual = f_desde + timedelta(days=offset)
 
         for tipo_comida, personas_ids in comidas_data.items():
-            cupo_max_regular = cupos_sector.get(tipo_comida, 0)# Sin cupo definido, quedan como Excepción
+            comida_key = tipo_comida.value if hasattr(tipo_comida, "value") else str(tipo_comida)
+            cupo_max_regular = cupos_sector.get(comida_key, cupos_sector.get(tipo_comida, 0))
 
             for index, p_id in enumerate(personas_ids):
                 persona = personas_dict[p_id]
@@ -392,6 +460,59 @@ def _generar_detalles_pedido(
                     estado_autorizacion=EstadoAutorizacionEnum.pendiente,
                 )
                 pedido.detalles.append(detalle)
+
+
+def _actualizar_detalles_con_orden_incorporacion(
+    pedido: Pedido,
+    comidas_data: Dict[TipoComidaEnum, List[int]],
+    personas_dict: Dict[int, Personal],
+    sector_id: int,
+    fecha_pedido: date,
+) -> None:
+    """Actualiza los detalles del pedido preservando el orden de incorporación previo.
+    Las solicitudes que se mantienen conservan su orden relativo; las nuevas se
+    agregan al final. Luego se recalculan regular/excepción según el cupo del sector.
+    """
+    cupos_sector = CupoService.cupos_por_sector(sector_id)
+
+    # Mapeo de comensales existentes por tipo de comida, preservando orden de incorporación
+    existentes_por_comida: Dict[TipoComidaEnum, List[DetallePedido]] = defaultdict(list)
+    for d in sorted(pedido.detalles, key=lambda item: item.id or 0):
+        existentes_por_comida[d.tipo_comida].append(d)
+
+    # Limpiamos los detalles actuales
+    pedido.detalles.clear()
+    db.session.flush()
+
+    for tipo_comida, nuevas_personas_ids in comidas_data.items():
+        comida_key = tipo_comida.value if hasattr(tipo_comida, "value") else str(tipo_comida)
+        cupo_max_regular = cupos_sector.get(comida_key, cupos_sector.get(tipo_comida, 0))
+        detalles_previos = existentes_por_comida.get(tipo_comida, [])
+        ids_previos_ordenados = [d.personal_id for d in detalles_previos]
+
+        # Personas que ya estaban y se conservan (mantienen su orden relativo original)
+        mantenidas = [p_id for p_id in ids_previos_ordenados if p_id in nuevas_personas_ids]
+        # Nuevas personas que se incorporan (se agregan al final)
+        nuevas = [p_id for p_id in nuevas_personas_ids if p_id not in mantenidas]
+
+        orden_final = mantenidas + nuevas
+
+        for index, p_id in enumerate(orden_final):
+            persona = personas_dict[p_id]
+            condicion = (
+                CondicionEnum.regular if index < cupo_max_regular else CondicionEnum.excepcion
+            )
+            detalle = DetallePedido(
+                pedido_id=pedido.id,
+                personal_id=persona.id,
+                sector_id=sector_id,
+                fecha=fecha_pedido,
+                tipo_comida=tipo_comida,
+                tipo_menu_id=persona.tipo_menu_id,
+                condicion=condicion,
+                estado_autorizacion=EstadoAutorizacionEnum.pendiente,
+            )
+            pedido.detalles.append(detalle)
 
 
 def _totales_por_pedido(pedido_ids: list, cond_detalle: list) -> dict:

@@ -66,6 +66,6 @@ def method_not_allowed(error=None):
                                     'El metodo HTTP no esta permitido en esta ruta.')
 
 
-def conflict(error=None, description='El recurso entra en conflicto con el estado actual.'):
+def conflict(error=None, description='El recurso entra en conflicto con el estado actual.', details=None):
     """Respuesta 409 cuando el recurso entra en conflicto con el estado actual."""
-    return _build_error_response(409, 'Conflicto', description)
+    return _build_error_response(409, 'Conflicto', description, details)
