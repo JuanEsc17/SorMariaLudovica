@@ -324,7 +324,7 @@ def _persona_ya_solicitada(
     excluir_id: Optional[int] = None,
 ) -> Optional[str]:
     """Devuelve un mensaje si alguna persona ya fue solicitada (en cualquier sector)
-    para la misma fecha y comida en un pedido no rechazado; None si no hay conflicto."""
+    para la misma fecha y comida en un pedido no rechazado ni desautorizado; None si no hay conflicto."""
     for comida, personas_ids in comidas_data.items():
         stmt = (
             select(
@@ -342,6 +342,7 @@ def _persona_ya_solicitada(
                 DetallePedido.tipo_comida == comida,
                 DetallePedido.fecha.between(desde, hasta),
                 Pedido.estado != EstadoPedidoEnum.rechazado,
+                DetallePedido.estado_autorizacion != EstadoAutorizacionEnum.no_autorizada,
             )
         )
         if excluir_id is not None:
