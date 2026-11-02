@@ -9,6 +9,7 @@ from src.core.models.Usuario import Usuario
 from src.core.models.Rol import Rol
 from src.web.decorators.auth import permission_required, get_current_user
 from src.core.services.sector_service import actualizar_sector, crear_sector
+from src.web.validators.sector_validator import validar_edicion_sector, validar_creacion_sector
 
 #todo el CRUD de sectores, listado, creación, edición, eliminación
 bp = Blueprint("sectores", __name__, url_prefix="/admin/sectores")
@@ -96,21 +97,11 @@ def actualizar(id):
     activo = "activo" in request.form
     jefes_ids = [int(x) for x in request.form.getlist("jefes_ids")]
 
-    # --- Validaciones mínimas ---
-    if not nombre:
-        flash("El nombre es obligatorio.", "error")
-        return redirect(url_for("sectores.editar", id=id))
-
-    # Unicidad de nombre (excluyendo el sector actual)
-    existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre), Sector.id != id).first()
-    if existente:
-        flash("Ya existe otro sector con ese nombre.", "error")
-        return redirect(url_for("sectores.editar", id=id))
-
-    # Regla: No desactivar si tiene usuarios activos asignados
-    if not activo and any(u.activo for u in sector.usuarios):
-        current_app.logger.warning("Intento fallido de desactivar sector %s con usuarios activos", id)
-        flash("No se puede desactivar el sector porque tiene usuarios activos asignados.", "error")
+    # --- Validaciones con validator ---
+    es_valido, error = validar_edicion_sector(sector, nombre, activo)
+    if not es_valido:
+        current_app.logger.warning("Validación fallida al actualizar sector %s: %s", id, error)
+        flash(error, "error")
         return redirect(url_for("sectores.editar", id=id))
 
     actualizar_sector(sector, nombre, descripcion, activo, jefes_ids)
@@ -150,19 +141,14 @@ def crear():
     activo = "activo" in request.form
     jefes_ids = [int(x) for x in request.form.getlist("jefes_ids")]
 
-    #--- Validaciones ---
-    if not nombre:
-        flash("El nombre es obligatorio", "error")
+    #--- Validaciones con validator ---
+    es_valido, error = validar_creacion_sector(nombre)
+    if not es_valido:
+        current_app.logger.warning("Intento de crear sector duplicado o inválido: %s (%s)", nombre, error)
+        flash(error, "error")
         return redirect(url_for("sectores.nuevo"))
     
-    existente = db.session.query(Sector).filter(Sector.nombre.ilike(nombre)).first()
-
-    if existente:
-        current_app.logger.warning("Intento de crear sector duplicado: %s", nombre)
-        flash("Ya existe otro sector con ese nombre", "error")
-        return redirect(url_for("sectores.nuevo"))
-    
-    #crwacion
+    #creacion
     sector = crear_sector(
         nombre=nombre,
         descripcion=descripcion,

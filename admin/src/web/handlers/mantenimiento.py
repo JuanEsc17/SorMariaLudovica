@@ -14,6 +14,10 @@ def register_maintenance(app):
         if request.method == "OPTIONS" or request.endpoint in (None, "static"):
             return
 
+        # El frontend necesita leer /api/configuration (mensaje) y el kiosco monitorear /api/health
+        if request.path.startswith(("/api/configuration", "/api/health")):
+            return
+
         # El frontend necesita leer /api/configuration siempre para saber el estado y el mensaje
         if request.path.startswith("/api/configuration"):
             return
