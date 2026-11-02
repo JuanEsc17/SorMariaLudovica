@@ -6,7 +6,6 @@ bp = Blueprint("configuration", __name__)
 
 
 @bp.get("/")
-@api_permiso_requerido("configuration_show")
 def api_config():
     """Devuelve los parámetros generales para las interfaces operativas.
 
