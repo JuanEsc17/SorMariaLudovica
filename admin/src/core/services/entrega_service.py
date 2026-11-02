@@ -37,6 +37,7 @@ class EntregaService:
         tipo_comida: TipoComidaEnum,
         personas_ids: List[int],
         responsable_id: int,
+        tercero: Optional[dict] = None,
     ) -> Tuple[Optional[Entrega], Optional[str], int]:
         """
         Registra en una sola operación la entrega de una comida a una o varias personas.
@@ -51,7 +52,7 @@ class EntregaService:
         hoy = date.today()
 
         # 1. Que existan todas las personas y el responsable
-        ids_buscados = set(personas_ids) | {responsable_id}
+        ids_buscados = set(personas_ids)
         personas = {
             p.id: p
             for p in db.session.query(Personal).filter(Personal.id.in_(ids_buscados)).all()
@@ -94,6 +95,10 @@ class EntregaService:
 
         # 4. Guardar todo en una única transacción
         entrega = Entrega(usuario_entrega_id=usuario_id, personal_retiro_id=responsable_id)
+        if tercero:
+            entrega.retiro_tercero_dni = tercero["dni"]
+            entrega.retiro_tercero_nombre = tercero["nombre"]
+            entrega.retiro_tercero_apellido = tercero["apellido"]
         for pid in personas_ids:
             entrega.detalles.append(DetalleEntrega(detalle_pedido=pendientes[pid]))
         db.session.add(entrega)
@@ -225,11 +230,34 @@ class EntregaService:
         }
 
     @staticmethod
+    def _serializar_responsable(entrega: Entrega) -> dict:
+        """Devuelve el responsable del retiro: una persona del personal o un tercero.
+        Args:
+            entrega: Entrega a serializar.
+        Returns:
+            Dict con los datos del responsable.
+        """
+        if entrega.personal_retiro:
+            return {**serializar_persona(entrega.personal_retiro), "tercero": False}
+        return {
+            "id": None,
+            "dni": entrega.retiro_tercero_dni,
+            "nombre": entrega.retiro_tercero_nombre,
+            "apellido": entrega.retiro_tercero_apellido,
+            "tercero": True,
+        }
+
+    @staticmethod
     def serializar_entrega(entrega: Entrega, completo: bool = False) -> dict:
         """
         Convierte una entrega en un diccionario para la API.
 
         Si `completo` es True incluye cada persona con su comida, menú y sector.
+        Args:
+            entrega: Entrega a serializar.
+            completo: bool, si se incluyen los detalles de cada persona.
+        Returns:
+            Dict con los datos de la entrega.
         """
         detalles = [d.detalle_pedido for d in entrega.detalles]
         datos = {
@@ -240,7 +268,8 @@ class EntregaService:
                 "nombre": entrega.usuario_entrega.nombre,
                 "apellido": entrega.usuario_entrega.apellido,
             },
-            "responsable": serializar_persona(entrega.personal_retiro),
+            # Persona que retiró la comida (puede ser un tercero)
+            "responsable": EntregaService._serializar_responsable(entrega),
             "tipo_comida": detalles[0].tipo_comida.value if detalles else None,
             "fecha_comida": detalles[0].fecha.isoformat() if detalles else None,
             "cantidad_personas": len(detalles),

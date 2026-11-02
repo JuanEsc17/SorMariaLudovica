@@ -4,6 +4,7 @@ from datetime import date
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.web.validators.authorized_meals import TIPOS_COMIDA, validar_fecha
 
+import re
 
 def entero_positivo(valor):
     """Devuelve el valor como int si es un entero positivo; si no, None."""
@@ -48,13 +49,38 @@ def filtros_comunes(args, filtros, errores):
             errores["tipo_comida"] = _mensaje_tipo_comida()
 
 
+def _validar_tercero(valor, errores):
+    """Valida el tercero que retira (dni, nombre, apellido).
+     Devuelve el dict limpio o None."""
+    if not isinstance(valor, dict):
+        errores["responsable_tercero"] = "El tercero debe ser un objeto con dni, nombre y apellido."
+        return None
+    dni = str(valor.get("dni") or "").strip()
+    nombre = str(valor.get("nombre") or "").strip()
+    apellido = str(valor.get("apellido") or "").strip()
+    if not re.fullmatch(r"[0-9]{7,8}", dni):
+        errores["responsable_tercero"] = "El DNI del tercero debe tener 7 u 8 dígitos numéricos."
+        return None
+    if not nombre or not apellido:
+        errores["responsable_tercero"] = "El nombre y el apellido del tercero son obligatorios."
+        return None
+    return {"dni": dni, "nombre": nombre, "apellido": apellido}
+
 def validar_nueva_entrega(datos):
     """
     Valida el cuerpo JSON para registrar una entrega.
 
     Formato esperado:
-        {"tipo_comida": "almuerzo", "responsable_id": 1, "personas": [1, 2]}
+        {"tipo_comida": "almuerzo", "personas": [1, 2], "responsable_id": 1}
+        {"tipo_comida": "almuerzo", "personas": [1, 2],
+         "responsable_tercero": {"dni": "30111222", "nombre": "Ana", "apellido":
+         "Pérez"}}
 
+    El responsable es obligatorio si hay más de una persona; con una sola,
+    es esa persona.
+    responsable_id debe ser una de las personas incluidas.
+    El tipo de menú NO se recibe (se toma de la solicitud autorizada); 
+    si viene, se ignora.
     La fecha, la hora y el usuario NO se reciben: los completa el servidor.
 
     Args:
@@ -74,13 +100,7 @@ def validar_nueva_entrega(datos):
         limpios["tipo_comida"] = tipo_comida
     else:
         errores["tipo_comida"] = _mensaje_tipo_comida()
-
-    responsable_id = entero_positivo(datos.get("responsable_id"))
-    if responsable_id:
-        limpios["responsable_id"] = responsable_id
-    else:
-        errores["responsable_id"] = "El responsable del retiro es obligatorio (id de personal)."
-
+    
     personas = datos.get("personas")
     if not isinstance(personas, list) or not personas:
         errores["personas"] = "Debe enviar una lista con al menos una persona (ids de personal)."
@@ -93,8 +113,31 @@ def validar_nueva_entrega(datos):
         else:
             limpios["personas"] = ids
 
-    return limpios, errores
+    responsable_crudo = datos.get("responsable_id")
+    tercero_crudo = datos.get("responsable_tercero")
+    if responsable_crudo is not None and tercero_crudo is not None:
+        errores["responsable"] = "Envíe responsable_id o responsable_tercero, no ambos."
+    elif responsable_crudo is not None:
+        responsable_id = entero_positivo(responsable_crudo)
+        if not responsable_id:
+            errores["responsable_id"] = "El responsable debe ser un id entero positivo."
+        elif "personas" in limpios and responsable_id not in limpios["personas"]:
+            errores["responsable_id"] = ("El responsable debe ser una de las personas "
+                                         "incluidas en el retiro.")
+        else:
+            limpios["responsable_id"] = responsable_id
+    elif tercero_crudo is not None:
+        tercero = _validar_tercero(tercero_crudo, errores)
+        if tercero:
+            limpios["responsable_tercero"] = tercero
+    elif "personas" in limpios:
+        if len(limpios["personas"]) == 1:
+            limpios["responsable_id"] = limpios["personas"][0]
+        else:
+            errores["responsable"] = ("El responsable es obligatorio cuando el retiro "
+                                      "incluye más de una persona.")
 
+    return limpios, errores
 
 def validar_filtros_listado(args, fecha_por_defecto=None):
     """
