@@ -71,7 +71,7 @@ def registrar_entrega():
         - 201 con la entrega registrada.
         - 400 si los datos son inválidos, 
         falta el responsable en un retiro de varias personas,
-        el dni de un tercero no es válido 
+        el dni de un tercero no es válido  o pertenece a personal registrado,
         o alguna persona no tiene autorización vigente.
         - 409 si alguna persona ya retiró esa comida.
     """

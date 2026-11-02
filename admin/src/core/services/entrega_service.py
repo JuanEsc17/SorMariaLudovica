@@ -60,7 +60,20 @@ class EntregaService:
         inexistentes = sorted(ids_buscados - personas.keys())
         if inexistentes:
             return None, f"No existen personas con id: {inexistentes}.", 400
-
+    
+        # 1b. Un tercero no puede ser alguien registrado como personal
+        if tercero:
+            registrado = (
+                db.session.query(Personal)
+                .filter(Personal.dni == tercero["dni"])
+                .first()
+            )
+            if registrado:
+                return (None,
+                        f"El DNI {tercero['dni']} pertenece a personal registrado "
+                        f"({registrado.apellido}, {registrado.nombre}); "
+                        f"no puede figurar como tercero.",
+                        400)
         # 2. Autorizaciones de hoy para esa comida (misma consulta que /authorized-meals)
         filas = (
             consulta_comidas_autorizadas()
