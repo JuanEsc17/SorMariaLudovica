@@ -12,6 +12,15 @@ def seed_config():
             elementos_por_pagina=25,
             modo_mantenimiento=False,
             mensaje_mantenimiento="El sitio se encuentra en mantenimiento. Por favor intente más tarde.",
+            horario_corte="18:00",
+            desayuno_inicio="07:00",
+            desayuno_fin="09:00",
+            almuerzo_inicio="12:00",
+            almuerzo_fin="14:30",
+            merienda_inicio="16:00",
+            merienda_fin="18:00",
+            cena_inicio="20:00",
+            cena_fin="22:30",
         )
         db.session.add(config)
         db.session.commit()
