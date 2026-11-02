@@ -8,10 +8,10 @@ bp = Blueprint("configuration", __name__)
 @bp.get("/")
 def api_config():
     """Devuelve los parámetros generales para las interfaces operativas.
-
-    Roles: cualquier usuario autenticado con permiso configuration_show.
-    Errores: 401 si falta el token, 403 si no tiene permiso.
+    Rol(es): cualquier usuario, autenticado o no.
+    Errores: ninguno.
     """
-    user = g.usuario
-    current_app.logger.info("Usuario %s consultó la configuración", user.id)
-    return jsonify(AjusteService.todos())
+    usuario = getattr(g, "usuario", None)
+    usuario_id = getattr(usuario, "id", "anónimo")
+    current_app.logger.info("Usuario %s consultó la configuración", usuario_id)
+    return jsonify(AjusteService.todos()), 200
