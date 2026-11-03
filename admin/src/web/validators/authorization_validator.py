@@ -116,14 +116,15 @@ def validar_payload_autorizacion(
             return {}, {"detalles": f"El detalle {d_id} está repetido en el listado."}
         decisiones[d_id] = autorizado
 
-    return {"decisiones": decisiones}, {}
+    fecha_modificacion = data.get("fecha_modificacion") or data.get("updated_at")
+    return {"decisiones": decisiones, "fecha_modificacion": fecha_modificacion}, {}
 
 
-def validar_payload_rechazo(data: Optional[Dict[str, Any]],) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Valida el cuerpo opcional para rechazar un pedido (motivo)."""
-    motivo = None
-    if isinstance(data, dict):
-        motivo = data.get("motivo") or data.get("motivo_rechazo")
-        if motivo is not None:
-            motivo = str(motivo).strip()
-    return {"motivo": motivo}, {}
+def validar_payload_rechazo(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Valida el cuerpo para rechazar un pedido (motivo obligatorio en Etapa 2)."""
+    if not isinstance(data, dict):
+        return {}, {"motivo": "Debe enviar un JSON con el campo 'motivo'."}
+    motivo = data.get("motivo") or data.get("motivo_rechazo")
+    if not motivo or not str(motivo).strip():
+        return {}, {"motivo": "El motivo de rechazo es obligatorio."}
+    return {"motivo": str(motivo).strip()}, {}

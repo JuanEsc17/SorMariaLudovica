@@ -66,6 +66,7 @@ def api_autorizar_pedido(request_id: int):
         pedido_id=request_id,
         usuario_id=g.usuario.id,
         decisiones=datos["decisiones"],
+        fecha_modificacion=datos.get("fecha_modificacion"),
     )
     if mensaje_error:
         return _responder_error(mensaje_error, status)

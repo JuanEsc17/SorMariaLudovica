@@ -1,5 +1,6 @@
 """Lógica de negocio y reglas de autorización de pedidos de comidas."""
 from collections import defaultdict
+from datetime import date, datetime
 from typing import Dict, List, Optional, Tuple
 
 from flask import current_app
@@ -7,8 +8,10 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import joinedload
 
 from src.core.database import db
+from src.core.models.DetalleEntrega import DetalleEntrega
 from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum
 from src.core.models.Pedido import EstadoPedidoEnum, Pedido
+from src.core.models.RegistroOperacion import RegistroOperacion
 from src.core.models.TipoMenu import TipoMenu
 from src.core.services.ajuste_service import AjusteService
 
@@ -101,7 +104,10 @@ def obtener_pedido_para_autorizar(pedido_id: int) -> Tuple[Optional[dict], Optio
 
 
 def autorizar_pedido(
-    pedido_id: int, usuario_id: int, decisiones: Dict[int, bool]
+    pedido_id: int,
+    usuario_id: int,
+    decisiones: Dict[int, bool],
+    fecha_modificacion: Optional[str] = None,
 ) -> Tuple[Optional[dict], Optional[str], int]:
     """Autoriza nominadamente un pedido indicando las decisiones por comensal y comida."""
     pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
@@ -111,17 +117,65 @@ def autorizar_pedido(
         )
         return None, "El pedido no existe.", 404
 
-    # Regla: solo pueden autorizarse pedidos en estado 'confirmado'
-    if pedido.estado != EstadoPedidoEnum.confirmado:
+    # Regla: cambios simultáneos sobre un pedido (concurrencia optimista)
+    if fecha_modificacion is not None and pedido.fecha_modificacion:
+        actual_str = pedido.fecha_modificacion.isoformat()
+        coincide = False
+        if actual_str == fecha_modificacion:
+            coincide = True
+        else:
+            try:
+                dt_enviada = datetime.fromisoformat(fecha_modificacion.replace("Z", "+00:00"))
+                actual = pedido.fecha_modificacion
+                if actual.tzinfo is None and dt_enviada.tzinfo is not None:
+                    dt_enviada = dt_enviada.replace(tzinfo=None)
+                elif actual.tzinfo is not None and dt_enviada.tzinfo is None:
+                    actual = actual.replace(tzinfo=None)
+                if abs((actual - dt_enviada).total_seconds()) < 1.0:
+                    coincide = True
+            except Exception:
+                coincide = False
+
+        if not coincide:
+            current_app.logger.warning(
+                "Conflicto de concurrencia al autorizar pedido %s: fecha_modificacion enviada '%s' != actual '%s'",
+                pedido_id, fecha_modificacion, actual_str,
+            )
+            return (
+                None,
+                "El pedido fue modificado por otro usuario. Por favor, recargue el pedido para revisar la versión actual.",
+                409,
+            )
+
+    # Regla: un pedido rechazado no puede autorizarse ni corregirse
+    if pedido.estado == EstadoPedidoEnum.rechazado:
         current_app.logger.warning(
-            "Usuario %s intentó autorizar el pedido %s en estado '%s'",
-            usuario_id, pedido_id, pedido.estado.value,
+            "Usuario %s intentó autorizar el pedido rechazado %s",
+            usuario_id, pedido_id,
         )
-        return (
-            None,
-            f"El pedido ya fue procesado previamente y se encuentra en estado '{pedido.estado.value}'.",
-            409,
+        return None, "Un pedido rechazado no puede ser autorizado ni corregido.", 409
+
+    # Regla: los pedidos de días anteriores no pueden autorizarse ni corregirse
+    hoy = date.today()
+    if pedido.fecha_hasta < hoy:
+        current_app.logger.warning(
+            "Usuario %s intentó autorizar o corregir el pedido %s de una fecha anterior (%s)",
+            usuario_id, pedido_id, pedido.fecha_hasta,
         )
+        return None, "No se pueden autorizar ni corregir pedidos de días anteriores.", 409
+
+    # Regla: un pedido ya autorizado puede volver a editarse mientras ninguna de sus comidas haya sido entregada
+    stmt_entregas = select(exists().where(
+        DetalleEntrega.detalle_pedido_id == DetallePedido.id,
+        DetallePedido.pedido_id == pedido_id,
+    ))
+    tiene_entregas = db.session.execute(stmt_entregas).scalar()
+    if tiene_entregas:
+        current_app.logger.warning(
+            "Usuario %s intentó corregir el pedido %s pero ya tiene comidas entregadas",
+            usuario_id, pedido_id,
+        )
+        return None, "No se puede corregir la autorización porque ya se entregaron comidas de este pedido.", 409
 
     # Regla: solo pueden autorizarse solicitudes que formen parte del pedido original
     ids_del_pedido = {d.id for d in pedido.detalles}
@@ -142,13 +196,31 @@ def autorizar_pedido(
         d: DetallePedido
         for d in pedido.detalles:
             if d.id in decisiones:
-                d.estado_autorizacion = (
+                nuevo_estado = (
                     EstadoAutorizacionEnum.autorizada
                     if decisiones[d.id]
                     else EstadoAutorizacionEnum.no_autorizada
                 )
-                d.usuario_autorizador_id = usuario_id
-                d.fecha_autorizacion = ahora
+                estado_anterior = d.estado_autorizacion
+
+                # Regla: registra el usuario, la fecha, la hora y el estado anterior de cada solicitud modificada
+                if nuevo_estado != estado_anterior:
+                    registro = RegistroOperacion(
+                        usuario_id=usuario_id,
+                        tipo_operacion="CORRECCION_AUTORIZACION",
+                        tabla_afectada="detalles_pedido",
+                        id_registro=d.id,
+                        descripcion=(
+                            f"Cambio de estado de '{estado_anterior.value}' a '{nuevo_estado.value}' "
+                            f"para la solicitud {d.id} (persona {d.personal_id}, comida {d.tipo_comida.value}) "
+                            f"del pedido {pedido_id}."
+                        ),
+                    )
+                    db.session.add(registro)
+
+                    d.estado_autorizacion = nuevo_estado
+                    d.usuario_autorizador_id = usuario_id
+                    d.fecha_autorizacion = ahora
 
         pedido.estado = EstadoPedidoEnum.autorizado
         pedido.usuario_autorizador_id = usuario_id
@@ -180,17 +252,32 @@ def rechazar_pedido(
         )
         return None, "El pedido no existe.", 404
 
-    # Regla: 409 si ya estaba autorizado o rechazado
-    if pedido.estado == EstadoPedidoEnum.autorizado:
+    # Regla: no pueden rechazarse pedidos de días anteriores
+    hoy = date.today()
+    if pedido.fecha_hasta < hoy:
         current_app.logger.warning(
-            "Usuario %s intentó rechazar el pedido %s ya autorizado", usuario_id, pedido_id
+            "Usuario %s intentó rechazar el pedido %s de una fecha anterior (%s)",
+            usuario_id, pedido_id, pedido.fecha_hasta,
         )
-        return None, "No se puede rechazar un pedido que ya se encuentra autorizado.", 409
+        return None, "No se pueden rechazar pedidos de días anteriores.", 409
+
+    # Regla: 409 si ya estaba rechazado
     if pedido.estado == EstadoPedidoEnum.rechazado:
         current_app.logger.warning(
             "Usuario %s intentó rechazar el pedido %s ya rechazado", usuario_id, pedido_id
         )
         return None, "El pedido ya se encuentra rechazado.", 409
+
+    # Regla: para dejar sin efecto un pedido ya autorizado se corrige su autorización marcando las solicitudes como no autorizadas
+    if pedido.estado == EstadoPedidoEnum.autorizado:
+        current_app.logger.warning(
+            "Usuario %s intentó rechazar el pedido %s ya autorizado", usuario_id, pedido_id
+        )
+        return (
+            None,
+            "No se puede rechazar un pedido que ya se encuentra autorizado. Para dejarlo sin efecto, corrija su autorización marcando las solicitudes como no autorizadas.",
+            409,
+        )
 
     try:
         ahora = func.now()
@@ -296,6 +383,7 @@ def _serializar_resumen_autorizacion(pedido: Pedido, totales: dict) -> dict:
         "autorizado_por": autorizador_nombre,
         "fecha_creacion": pedido.fecha_creacion.isoformat() if pedido.fecha_creacion else None,
         "fecha_autorizacion": pedido.fecha_autorizacion.isoformat() if pedido.fecha_autorizacion else None,
+        "fecha_modificacion": pedido.fecha_modificacion.isoformat() if pedido.fecha_modificacion else None,
         "totales_pedidos": totales["pedidos"],
         "totales_autorizados": totales["autorizados"],
     }
