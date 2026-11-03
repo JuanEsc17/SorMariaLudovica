@@ -1,6 +1,6 @@
 """Lógica de negocio y reglas de autorización de pedidos de comidas."""
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 from flask import current_app
@@ -80,6 +80,54 @@ def listar_autorizaciones(filtros: dict) -> dict:
         "per_page": per_page,
     }
 
+def obtener_fechas_con_pedidos(filtros: dict) -> List[dict]:
+    """Obtiene las fechas que contienen pedidos en un rango, con totales por estado."""
+    f_desde = filtros["fecha_desde"]
+    f_hasta = filtros["fecha_hasta"]
+
+    conds = [
+        Pedido.fecha_hasta >= f_desde,
+        Pedido.fecha_desde <= f_hasta,
+    ]
+    if "sector_id" in filtros:
+        conds.append(Pedido.sector_id == filtros["sector_id"])
+    if "estado" in filtros:
+        conds.append(Pedido.estado == filtros["estado"])
+    stmt = select(Pedido).where(*conds)
+    pedidos = db.session.execute(stmt).scalars().all()
+    conteo_por_fecha = defaultdict(lambda: {
+        "pendientes": 0,
+        "autorizados": 0,
+        "rechazados": 0,
+    })
+    for p in pedidos:
+        ini = max(p.fecha_desde, f_desde)
+        fin = min(p.fecha_hasta, f_hasta)
+        curr = ini
+        while curr <= fin:
+            if p.estado == EstadoPedidoEnum.confirmado:
+                conteo_por_fecha[curr]["pendientes"] += 1
+            elif p.estado == EstadoPedidoEnum.autorizado:
+                conteo_por_fecha[curr]["autorizados"] += 1
+            elif p.estado == EstadoPedidoEnum.rechazado:
+                conteo_por_fecha[curr]["rechazados"] += 1
+            curr += timedelta(days=1)
+    resultado = []
+    for dia in sorted(conteo_por_fecha.keys()):
+        counts = conteo_por_fecha[dia]
+        total = counts["pendientes"] + counts["autorizados"] + counts["rechazados"]
+        if total > 0:
+            resultado.append({
+                "fecha": dia.isoformat(),
+                "pendientes": counts["pendientes"],
+                "autorizados": counts["autorizados"],
+                "rechazados": counts["rechazados"],
+                "total": total,
+            })
+    current_app.logger.debug(
+        "Fechas con pedidos entre %s y %s: %s fechas encontradas", f_desde, f_hasta, len(resultado)
+    )
+    return resultado
 
 def obtener_pedido_para_autorizar(pedido_id: int) -> Tuple[Optional[dict], Optional[str], int]:
     """Obtiene el detalle completo de un pedido para su revisión y autorización."""

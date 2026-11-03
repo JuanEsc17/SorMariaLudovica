@@ -42,6 +42,15 @@ def alim_token(app):
         return token, alim.id
 
 
+@pytest.fixture
+def jefe_token(app):
+    with app.app_context():
+        jefe = db.session.query(Usuario).filter(Usuario.email == "jefe.quirofano@hospital.com").first()
+        assert jefe is not None, "El usuario jefe.quirofano@hospital.com debe existir"
+        token = generar_token_acceso(jefe.id)
+        return token
+
+
 def auth_headers(token):
     return {"Authorization": f"Bearer {token}"}
 
@@ -423,3 +432,98 @@ def test_rechazar_pedido_dias_anteriores_o_ya_rechazado_o_autorizado(app, client
         headers=auth_headers(token),
     )
     assert resp_rech.status_code == 409
+
+
+# ==========================================
+# Pruebas para GET /api/authorization-dates
+# ==========================================
+
+
+def test_fechas_con_pedidos_exitoso(client, alim_token, setup_pedido_autorizacion):
+    """GET /api/authorization-dates lista fechas con datos y totales de pendientes, autorizados y rechazados."""
+    token, _ = alim_token
+    data_pedido = setup_pedido_autorizacion
+    hoy = data_pedido["hoy"]
+
+    resp = client.get(
+        f"/api/authorization-dates?fecha_desde={hoy}&fecha_hasta={hoy}",
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 200
+    fechas = resp.get_json()
+    assert isinstance(fechas, list)
+    item_hoy = next((f for f in fechas if f["fecha"] == hoy.isoformat()), None)
+    assert item_hoy is not None
+    assert item_hoy["pendientes"] >= 1
+    assert item_hoy["autorizados"] == 0
+    assert item_hoy["rechazados"] == 0
+    assert item_hoy["total"] == item_hoy["pendientes"] + item_hoy["autorizados"] + item_hoy["rechazados"]
+
+
+def test_fechas_con_pedidos_filtro_sector_y_estado(client, alim_token, setup_pedido_autorizacion):
+    """GET /api/authorization-dates aplica filtros opcionales de sector y estado."""
+    token, _ = alim_token
+    data_pedido = setup_pedido_autorizacion
+    sector_id = data_pedido["sector_id"]
+    hoy = data_pedido["hoy"]
+
+    # 1. Filtro por el sector del pedido creado
+    resp_sector = client.get(
+        f"/api/authorization-dates?fecha_desde={hoy}&fecha_hasta={hoy}&sector_id={sector_id}",
+        headers=auth_headers(token),
+    )
+    assert resp_sector.status_code == 200
+    fechas = resp_sector.get_json()
+    assert any(f["fecha"] == hoy.isoformat() for f in fechas)
+
+    # 2. Filtro por estado=autorizado (no debe encontrar el pedido en confirmado)
+    resp_aut = client.get(
+        f"/api/authorization-dates?fecha_desde={hoy}&fecha_hasta={hoy}&sector_id={sector_id}&estado=autorizado",
+        headers=auth_headers(token),
+    )
+    assert resp_aut.status_code == 200
+    fechas_aut = resp_aut.get_json()
+    # Si no hay pedidos autorizados para ese sector y fecha, la fecha no aparece en la salida
+    assert not any(f["fecha"] == hoy.isoformat() for f in fechas_aut)
+
+
+def test_fechas_con_pedidos_error_400_sin_rango_o_invalido(client, alim_token):
+    """GET /api/authorization-dates retorna 400 si falta el rango de fechas o es inválido."""
+    token, _ = alim_token
+
+    # 1. Sin parámetros
+    resp1 = client.get("/api/authorization-dates", headers=auth_headers(token))
+    assert resp1.status_code == 400
+
+    # 2. Falta fecha_hasta
+    resp2 = client.get("/api/authorization-dates?fecha_desde=2026-11-01", headers=auth_headers(token))
+    assert resp2.status_code == 400
+
+    # 3. Formato inválido
+    resp3 = client.get(
+        "/api/authorization-dates?fecha_desde=invalido&fecha_hasta=2026-11-05",
+        headers=auth_headers(token),
+    )
+    assert resp3.status_code == 400
+
+    # 4. fecha_desde posterior a fecha_hasta
+    resp4 = client.get(
+        "/api/authorization-dates?fecha_desde=2026-11-10&fecha_hasta=2026-11-01",
+        headers=auth_headers(token),
+    )
+    assert resp4.status_code == 400
+
+
+def test_fechas_con_pedidos_error_403_sin_rol_servicio_alimentacion(client, jefe_token):
+    """GET /api/authorization-dates retorna 403 si el usuario no tiene rol Servicio de Alimentación."""
+    resp = client.get(
+        "/api/authorization-dates?fecha_desde=2026-11-01&fecha_hasta=2026-11-05",
+        headers=auth_headers(jefe_token),
+    )
+    assert resp.status_code == 403
+
+
+def test_fechas_con_pedidos_error_401_no_autenticado(client):
+    """GET /api/authorization-dates retorna 401 si no se envía token de autenticación."""
+    resp = client.get("/api/authorization-dates?fecha_desde=2026-11-01&fecha_hasta=2026-11-05")
+    assert resp.status_code == 401

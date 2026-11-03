@@ -85,6 +85,50 @@ def validar_filtros_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, s
 
     return filtros, errores
 
+def validar_filtros_fechas_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    """Valida los query params para GET /api/authorization-dates (rango obligatorio)."""
+    filtros: Dict[str, Any] = {}
+    errores: Dict[str, str] = {}
+    val_desde = args.get("fecha_desde")
+    val_hasta = args.get("fecha_hasta")
+    if not val_desde:
+        errores["fecha_desde"] = "El parámetro 'fecha_desde' es obligatorio."
+    else:
+        f_desde, err = _parsear_fecha(val_desde)
+        if err:
+            errores["fecha_desde"] = err
+        else:
+            filtros["fecha_desde"] = f_desde
+
+    if not val_hasta:
+        errores["fecha_hasta"] = "El parámetro 'fecha_hasta' es obligatorio."
+    else:
+        f_hasta, err = _parsear_fecha(val_hasta)
+        if err:
+            errores["fecha_hasta"] = err
+        else:
+            filtros["fecha_hasta"] = f_hasta
+
+    if "fecha_desde" in filtros and "fecha_hasta" in filtros:
+        if filtros["fecha_desde"] > filtros["fecha_hasta"]:
+            errores["fecha_desde"] = "fecha_desde no puede ser posterior a fecha_hasta."
+
+    sector = args.get("sector_id") or args.get("sector")
+    if sector:
+        if _es_entero_positivo(sector):
+            filtros["sector_id"] = int(sector)
+        else:
+            errores["sector_id"] = "El sector debe ser un ID numérico entero positivo."
+
+    estado = args.get("estado")
+    if estado:
+        if estado.lower() in ESTADOS_VALIDOS:
+            filtros["estado"] = EstadoPedidoEnum(estado.lower())
+        else:
+            errores["estado"] = f"Valores válidos: {sorted(ESTADOS_VALIDOS)}."
+
+    return filtros, errores
+
 
 def validar_payload_autorizacion(
     data: Optional[Dict[str, Any]],
