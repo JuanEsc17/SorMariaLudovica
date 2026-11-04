@@ -85,6 +85,50 @@ def validar_filtros_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, s
 
     return filtros, errores
 
+def validar_filtros_fechas_autorizacion(args: Any) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    """Valida los query params para GET /api/authorization-dates (rango obligatorio)."""
+    filtros: Dict[str, Any] = {}
+    errores: Dict[str, str] = {}
+    val_desde = args.get("fecha_desde")
+    val_hasta = args.get("fecha_hasta")
+    if not val_desde:
+        errores["fecha_desde"] = "El parámetro 'fecha_desde' es obligatorio."
+    else:
+        f_desde, err = _parsear_fecha(val_desde)
+        if err:
+            errores["fecha_desde"] = err
+        else:
+            filtros["fecha_desde"] = f_desde
+
+    if not val_hasta:
+        errores["fecha_hasta"] = "El parámetro 'fecha_hasta' es obligatorio."
+    else:
+        f_hasta, err = _parsear_fecha(val_hasta)
+        if err:
+            errores["fecha_hasta"] = err
+        else:
+            filtros["fecha_hasta"] = f_hasta
+
+    if "fecha_desde" in filtros and "fecha_hasta" in filtros:
+        if filtros["fecha_desde"] > filtros["fecha_hasta"]:
+            errores["fecha_desde"] = "fecha_desde no puede ser posterior a fecha_hasta."
+
+    sector = args.get("sector_id") or args.get("sector")
+    if sector:
+        if _es_entero_positivo(sector):
+            filtros["sector_id"] = int(sector)
+        else:
+            errores["sector_id"] = "El sector debe ser un ID numérico entero positivo."
+
+    estado = args.get("estado")
+    if estado:
+        if estado.lower() in ESTADOS_VALIDOS:
+            filtros["estado"] = EstadoPedidoEnum(estado.lower())
+        else:
+            errores["estado"] = f"Valores válidos: {sorted(ESTADOS_VALIDOS)}."
+
+    return filtros, errores
+
 
 def validar_payload_autorizacion(
     data: Optional[Dict[str, Any]],
@@ -116,14 +160,15 @@ def validar_payload_autorizacion(
             return {}, {"detalles": f"El detalle {d_id} está repetido en el listado."}
         decisiones[d_id] = autorizado
 
-    return {"decisiones": decisiones}, {}
+    fecha_modificacion = data.get("fecha_modificacion") or data.get("updated_at")
+    return {"decisiones": decisiones, "fecha_modificacion": fecha_modificacion}, {}
 
 
-def validar_payload_rechazo(data: Optional[Dict[str, Any]],) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Valida el cuerpo opcional para rechazar un pedido (motivo)."""
-    motivo = None
-    if isinstance(data, dict):
-        motivo = data.get("motivo") or data.get("motivo_rechazo")
-        if motivo is not None:
-            motivo = str(motivo).strip()
-    return {"motivo": motivo}, {}
+def validar_payload_rechazo(data: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Valida el cuerpo para rechazar un pedido (motivo obligatorio en Etapa 2)."""
+    if not isinstance(data, dict):
+        return {}, {"motivo": "Debe enviar un JSON con el campo 'motivo'."}
+    motivo = data.get("motivo") or data.get("motivo_rechazo")
+    if not motivo or not str(motivo).strip():
+        return {}, {"motivo": "El motivo de rechazo es obligatorio."}
+    return {"motivo": str(motivo).strip()}, {}

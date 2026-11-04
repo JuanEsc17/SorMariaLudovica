@@ -13,17 +13,17 @@ from src.web.validators.request_validator import (
 bp = Blueprint("api_requests", __name__)
 
 
-def _responder_error(mensaje: str, status: int):
+def _responder_error(mensaje: str, status: int, details=None):
     """Traduce el código de estado del servicio a la respuesta HTTP estándar."""
     if status == 403:
-        return errors.forbidden()
+        return errors.forbidden(description=mensaje, details=details)
     if status == 404:
-        return errors.not_found()
+        return errors.not_found(description=mensaje, details=details)
     if status == 409:
-        return errors.conflict(description=mensaje)
+        return errors.conflict(description=mensaje, details=details)
     if status >= 500:
         return errors.internal_server_error()
-    return errors.bad_request(description=mensaje)
+    return errors.bad_request(description=mensaje, details=details)
 
 
 def _sector_del_usuario():
@@ -77,19 +77,26 @@ def api_crear_pedido():
         )
         return errors.bad_request(details=errores)
 
-    pedido, mensaje_error, status = request_service.crear_pedido(
+    resultado, mensaje_error, status, detalles_error = request_service.crear_pedido(
         sector_id=sector_id,
         usuario_id=g.usuario.id,
         datos=datos,
     )
     if mensaje_error:
-        return _responder_error(mensaje_error, status)
+        return _responder_error(mensaje_error, status, details=detalles_error)
 
-    current_app.logger.info(
-        "Usuario %s creó el pedido %s (sector %s).",
-        g.usuario.id, pedido["id"], sector_id,
-    )
-    return jsonify(pedido), 201
+    if isinstance(resultado, list):
+        ids = [p["id"] for p in resultado]
+        current_app.logger.info(
+            "Usuario %s creó %s pedidos (IDs: %s) para el sector %s.",
+            g.usuario.id, len(resultado), ids, sector_id,
+        )
+    else:
+        current_app.logger.info(
+            "Usuario %s creó el pedido %s (sector %s).",
+            g.usuario.id, resultado["id"], sector_id,
+        )
+    return jsonify(resultado), 201
 
 
 @bp.route("/<int:request_id>", methods=["GET"])
@@ -126,13 +133,13 @@ def api_modificar_pedido(request_id: int):
         )
         return errors.bad_request(details=errores)
 
-    pedido, mensaje_error, status = request_service.modificar_pedido(
+    pedido, mensaje_error, status, detalles_error = request_service.modificar_pedido(
         pedido_id=request_id,
         sector_id=sector_id,
         datos=datos,
     )
     if mensaje_error:
-        return _responder_error(mensaje_error, status)
+        return _responder_error(mensaje_error, status, details=detalles_error)
 
     current_app.logger.info("Usuario %s modificó el pedido %s.", g.usuario.id, request_id)
     return jsonify(pedido), 200

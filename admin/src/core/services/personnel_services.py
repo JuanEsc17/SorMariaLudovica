@@ -179,13 +179,22 @@ def create_personnel(data: dict) -> tuple[Optional[Personal], list[str], int]:
         status_code = 409 if any("Ya existe una persona registrada con el DNI" in err for err in errors) else 400
         return None, errors, status_code
 
+    # Obtenemos el tipo de personal para verificar su nombre
+    tipo_personal_id = data.get("tipo_personal_id")
+    tipo_personal = db.session.get(TipoPersonal, tipo_personal_id) if tipo_personal_id else None
+
+    # Lógica de negocio: Si es residente, forzamos el sector a None independientemente de lo que venga
+    sector_id = data.get("sector_id")
+    if tipo_personal and tipo_personal.nombre.lower() == "residente":
+        sector_id = None
+
     new_person = Personal(
         dni=str(data.get("dni")).strip(),
         nombre=str(data.get("nombre")).strip(),
         apellido=str(data.get("apellido")).strip(),
-        tipo_personal_id=data.get("tipo_personal_id"),
+        tipo_personal_id=tipo_personal_id,
         tipo_menu_id=data.get("tipo_menu_id"),
-        sector_id=data.get("sector_id"),
+        sector_id=sector_id,  # <--- Usamos la variable saneada
         activo=True
     )
 
