@@ -1,6 +1,6 @@
 """Lógica de negocio y reglas del dominio para pedidos de comidas (requests)."""
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from flask import current_app
 from sqlalchemy import exists, func, select
@@ -111,6 +111,23 @@ def crear_pedido(
             usuario_id, sector_id,
         )
         return None, "El sector está inactivo y no puede registrar nuevos pedidos.", 409, None
+
+    # Regla: no se pueden crear pedidos para fechas pasadas ni cuyo horario de corte ya pasó.
+    # En cargas semanales o mensuales, si algún día superó el corte, no se registra ningún día.
+    dias_total = (f_hasta - f_desde).days + 1
+    fechas_a_cargar = [f_desde + timedelta(days=offset) for offset in range(dias_total)]
+    fechas_con_corte = _fechas_con_corte_superado(fechas_a_cargar)
+    if fechas_con_corte:
+        fechas_str = [f.isoformat() for f in fechas_con_corte]
+        mensaje = (
+            f"No se pueden registrar pedidos para fechas pasadas o cuyo horario de corte ya pasó: "
+            f"{', '.join(fechas_str)}."
+        )
+        current_app.logger.warning(
+            "Usuario %s intentó crear pedido con corte superado (sector %s): %s",
+            usuario_id, sector_id, fechas_str,
+        )
+        return None, mensaje, 400, fechas_str
     # Regla: si alguno de los días del período ya tiene pedido para el sector,
     # no se registra ningún día de la carga (409 indicando fechas y request_id existentes).
     conflictos = _buscar_conflictos_fechas(sector_id, f_desde, f_hasta)
@@ -229,6 +246,21 @@ def modificar_pedido(
     f_hasta = datos.get("fecha_hasta", pedido.fecha_hasta)
     comidas_data = datos["comidas"]
 
+    # Regla: no puede modificarse si ya superó su corte, ni asignarle fechas pasadas o con corte superado
+    fechas_a_validar = {pedido.fecha_desde, f_desde, f_hasta}
+    fechas_invalidas = _fechas_con_corte_superado(list(fechas_a_validar))
+    if fechas_invalidas:
+        fechas_str = [f.isoformat() for f in fechas_invalidas]
+        mensaje = (
+            f"El pedido no puede modificarse porque superó su horario de corte o se asignaron fechas pasadas: "
+            f"{', '.join(fechas_str)}."
+        )
+        current_app.logger.warning(
+            "Intento de modificar pedido %s con horario de corte superado: %s",
+            pedido_id, fechas_str,
+        )
+        return None, mensaje, 400, fechas_str
+
     # Si cambiaron las fechas, no deben colisionar con otro pedido del sector
     conflictos = _buscar_conflictos_fechas(sector_id, f_desde, f_hasta, excluir_id=pedido_id)
     if conflictos:
@@ -278,20 +310,20 @@ def modificar_pedido(
     return _serializar_pedido_completo(pedido), None, 200, None
 
 
-def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str], int]:
-    """Elimina un pedido únicamente si se encuentra en estado confirmado."""
+def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str], int, Optional[Any]]:
+    """Elimina un pedido únicamente si se encuentra en estado confirmado y no superó su horario de corte."""
     pedido = db.session.get(Pedido, pedido_id, with_for_update=True)
     if not pedido:
         current_app.logger.warning(
             "Sector %s intentó eliminar un pedido inexistente: %s", sector_id, pedido_id
         )
-        return False, "El pedido no existe.", 404
+        return False, "El pedido no existe.", 404, None
     if pedido.sector_id != sector_id:
         current_app.logger.warning(
             "Sector %s intentó eliminar el pedido %s del sector %s",
             sector_id, pedido_id, pedido.sector_id,
         )
-        return False, "No tiene permisos para eliminar pedidos de otro sector.", 403
+        return False, "No tiene permisos para eliminar pedidos de otro sector.", 403, None
 
     # Regla: solo puede eliminarse en estado 'confirmado'
     if pedido.estado != EstadoPedidoEnum.confirmado:
@@ -303,7 +335,21 @@ def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str]
             False,
             f"No se puede eliminar un pedido que ya fue {pedido.estado.value} por el Servicio de Alimentación.",
             409,
+            None,
         )
+
+    # Regla: no puede eliminarse una vez pasado su horario de corte
+    fechas_invalidas = _fechas_con_corte_superado([pedido.fecha_desde])
+    if fechas_invalidas:
+        fecha_str = pedido.fecha_desde.isoformat()
+        mensaje = (
+            f"El pedido no puede eliminarse porque ya superó su horario de corte (fecha: {fecha_str})."
+        )
+        current_app.logger.warning(
+            "Intento de eliminar el pedido %s con horario de corte superado (%s)",
+            pedido_id, fecha_str,
+        )
+        return False, mensaje, 400, [fecha_str]
 
     try:
         db.session.delete(pedido)
@@ -311,10 +357,10 @@ def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str]
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Error al eliminar el pedido %s", pedido_id)
-        return False, "No se pudo eliminar el pedido. Intente nuevamente.", 500
+        return False, "No se pudo eliminar el pedido. Intente nuevamente.", 500, None
 
     current_app.logger.info("Pedido %s eliminado (sector %s)", pedido_id, sector_id)
-    return True, None, 200
+    return True, None, 200, None
 
 # FUNCIONES AUXILIARES PRIVADAS
 def _persona_ya_solicitada(
@@ -634,3 +680,27 @@ def _serializar_pedido_completo(pedido: Pedido) -> dict:
 
     resumen["detalles"] = detalles_personas
     return resumen
+
+def _calcular_corte_fecha(fecha: date, horario_str: str) -> datetime:
+    """Calcula el datetime límite para una fecha dada (día anterior a las HH:MM)."""
+    try:
+        partes = horario_str.split(":")
+        hora = int(partes[0])
+        minuto = int(partes[1])
+    except (ValueError, IndexError, AttributeError):
+        hora, minuto = 18, 0
+    dia_limite = fecha - timedelta(days=1)
+    return datetime.combine(dia_limite, time(hora, minuto))
+
+
+def _fechas_con_corte_superado(fechas: List[date], ahora: Optional[datetime] = None) -> List[date]:
+    """Devuelve las fechas pasadas o cuyo horario de corte ya fue superado según el horario del sistema."""
+    if ahora is None:
+        ahora = datetime.now()
+    horario_str = AjusteService.horario_corte()
+    fechas_invalidas = []
+    for f in fechas:
+        corte_dt = _calcular_corte_fecha(f, horario_str)
+        if ahora > corte_dt:
+            fechas_invalidas.append(f)
+    return fechas_invalidas

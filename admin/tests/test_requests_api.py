@@ -338,3 +338,135 @@ def test_validacion_residente_ya_solicitado_en_otro_sector_devuelve_409(client, 
     assert "almuerzo" in descripcion
     assert otro_sector_nombre in descripcion
 
+def test_crear_pedido_fecha_pasada_devuelve_400(client, jefe_token_and_sector, setup_comensales):
+    """POST /api/requests con fecha pasada devuelve 400 indicando las fechas."""
+    token, _ = jefe_token_and_sector
+    p = setup_comensales
+    ayer = (date.today() - timedelta(days=1)).isoformat()
+    res = client.post("/api/requests", json={
+        "periodicidad": "diaria",
+        "fecha": ayer,
+        "comidas": {"almuerzo": [p["fijo1"]]},
+    }, headers=auth_headers(token))
+    assert res.status_code == 400
+    err = res.get_json()["error"]
+    assert "horario de corte" in err["description"].lower() or "pasadas" in err["description"].lower()
+    assert ayer in err["details"]
+
+
+def test_crear_pedido_carga_semanal_con_un_dia_pasado_no_registra_ninguno(client, jefe_token_and_sector, setup_comensales, app):
+    """POST /api/requests en carga semanal/mensual falla si un día superó el corte y no registra ninguno."""
+    token, sector_id = jefe_token_and_sector
+    p = setup_comensales
+    ayer = date.today() - timedelta(days=1)
+    en_tres_dias = date.today() + timedelta(days=3)
+
+    res = client.post("/api/requests", json={
+        "periodicidad": "semanal",
+        "fecha_desde": ayer.isoformat(),
+        "fecha_hasta": en_tres_dias.isoformat(),
+        "comidas": {"almuerzo": [p["fijo1"]]},
+    }, headers=auth_headers(token))
+    assert res.status_code == 400
+    err = res.get_json()["error"]
+    assert ayer.isoformat() in err["details"]
+
+    # Verificar que no se creó ningún pedido en la base de datos
+    with app.app_context():
+        pedidos_creados = db.session.query(Pedido).filter(
+            Pedido.sector_id == sector_id,
+            Pedido.fecha_desde >= ayer,
+            Pedido.fecha_hasta <= en_tres_dias,
+        ).count()
+        assert pedidos_creados == 0
+
+
+def test_modificar_pedido_corte_superado_devuelve_400(client, jefe_token_and_sector, setup_comensales, app):
+    """PUT /api/requests/{id} no permite modificar un pedido cuyo horario de corte ya pasó."""
+    token, sector_id = jefe_token_and_sector
+    p = setup_comensales
+    fecha_pasada = date.today() - timedelta(days=2)
+
+    # Insertamos un pedido directo en la BD para la fecha pasada
+    with app.app_context():
+        usuario = db.session.query(Usuario).first()
+        pedido_pasado = Pedido(
+            sector_id=sector_id,
+            usuario_creador_id=usuario.id,
+            periodicidad=PeriodicidadEnum.diaria,
+            fecha_desde=fecha_pasada,
+            fecha_hasta=fecha_pasada,
+            estado=EstadoPedidoEnum.confirmado,
+        )
+        db.session.add(pedido_pasado)
+        db.session.flush()
+        pedido_pasado_id = pedido_pasado.id
+
+        detalle = DetallePedido(
+            pedido_id=pedido_pasado.id,
+            personal_id=p["fijo1"],
+            sector_id=sector_id,
+            fecha=fecha_pasada,
+            tipo_comida=TipoComidaEnum.almuerzo,
+            tipo_menu_id=1,
+            condicion=CondicionEnum.regular,
+        )
+        db.session.add(detalle)
+        db.session.commit()
+
+    # Intentar modificar el pedido pasado
+    res = client.put(f"/api/requests/{pedido_pasado_id}", json={
+        "comidas": {"almuerzo": [p["fijo2"]]},
+    }, headers=auth_headers(token))
+    assert res.status_code == 400
+    err = res.get_json()["error"]
+    assert "horario de corte" in err["description"].lower()
+    assert fecha_pasada.isoformat() in err["details"]
+
+
+def test_eliminar_pedido_corte_superado_devuelve_400(client, jefe_token_and_sector, setup_comensales, app):
+    """DELETE /api/requests/{id} no permite eliminar un pedido cuyo horario de corte ya pasó."""
+    token, sector_id = jefe_token_and_sector
+    p = setup_comensales
+    fecha_pasada = date.today() - timedelta(days=3)
+
+    # Insertamos un pedido directo en la BD para la fecha pasada
+    with app.app_context():
+        usuario = db.session.query(Usuario).first()
+        pedido_pasado = Pedido(
+            sector_id=sector_id,
+            usuario_creador_id=usuario.id,
+            periodicidad=PeriodicidadEnum.diaria,
+            fecha_desde=fecha_pasada,
+            fecha_hasta=fecha_pasada,
+            estado=EstadoPedidoEnum.confirmado,
+        )
+        db.session.add(pedido_pasado)
+        db.session.flush()
+        pedido_pasado_id = pedido_pasado.id
+        db.session.commit()
+
+    res = client.delete(f"/api/requests/{pedido_pasado_id}", headers=auth_headers(token))
+    assert res.status_code == 400
+    err = res.get_json()["error"]
+    assert "horario de corte" in err["description"].lower()
+    assert fecha_pasada.isoformat() in err["details"]
+
+
+def test_eliminar_pedido_valido_antes_de_corte(client, jefe_token_and_sector, setup_comensales):
+    """DELETE /api/requests/{id} elimina exitosamente un pedido futuro en estado confirmado."""
+    token, _ = jefe_token_and_sector
+    p = setup_comensales
+
+    # Creamos un pedido para el 2027-05-27
+    res_crear = client.post("/api/requests", json={
+        "periodicidad": "diaria",
+        "fecha": "2027-05-27",
+        "comidas": {"almuerzo": [p["fijo1"]]},
+    }, headers=auth_headers(token))
+    assert res_crear.status_code == 201
+    pedido_id = res_crear.get_json()["id"]
+
+    res_del = client.delete(f"/api/requests/{pedido_id}", headers=auth_headers(token))
+    assert res_del.status_code == 204
+
