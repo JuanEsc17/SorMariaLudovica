@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import BaseModel
@@ -20,8 +20,14 @@ class Entrega(BaseModel):
 
     # Persona (personal) responsable que retira
     personal_retiro_id: Mapped[int] = mapped_column(
-        ForeignKey("personal.id", ondelete="RESTRICT"), nullable=False
+        ForeignKey("personal.id", ondelete="RESTRICT"),
+        nullable=True # si esta en null retiró un tercero
     )
+
+    #cuando retira un tercero se debe registrar dni, nombre y apellido
+    retiro_tercero_dni: Mapped[str] = mapped_column(String(20),nullable=True)
+    retiro_tercero_apellido: Mapped[str] = mapped_column(String(100),nullable=True)
+    retiro_tercero_nombre: Mapped[str] = mapped_column(String(100),nullable=True)
 
     fecha_entrega: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now()
@@ -32,6 +38,14 @@ class Entrega(BaseModel):
     personal_retiro: Mapped["Personal"] = relationship(foreign_keys=[personal_retiro_id])
     detalles: Mapped[List["DetalleEntrega"]] = relationship(
         back_populates="entrega", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        # Restricción para asegurar que si no hay personal_retiro_id, entonces deben estar presentes los datos del tercero
+        CheckConstraint(
+            "personal_retiro_id IS NOT NULL OR (retiro_tercero_dni IS NOT NULL AND retiro_tercero_apellido IS NOT NULL AND retiro_tercero_nombre IS NOT NULL)",
+            name="check_retiro"
+        ),
     )
 
     # Compatibilidad hacia atrás

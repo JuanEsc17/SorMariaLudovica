@@ -17,6 +17,51 @@ class ConfiguracionSistema(BaseModel):
         default="El sitio se encuentra en mantenimiento. Por favor intente más tarde.",
         nullable=False,
     )
+    horario_corte: Mapped[str] = mapped_column(
+        String(5),
+        default="18:00",
+        nullable=False,
+    )
+    desayuno_inicio: Mapped[str] = mapped_column(
+        String(5),
+        default="07:00",
+        nullable=False,
+    )
+    desayuno_fin: Mapped[str] = mapped_column(
+        String(5),
+        default="09:00",
+        nullable=False,
+    )
+    almuerzo_inicio: Mapped[str] = mapped_column(
+        String(5),
+        default="12:00",
+        nullable=False,
+    )
+    almuerzo_fin: Mapped[str] = mapped_column(
+        String(5),
+        default="14:30",
+        nullable=False,
+    )
+    merienda_inicio: Mapped[str] = mapped_column(
+        String(5),
+        default="16:00",
+        nullable=False,
+    )
+    merienda_fin: Mapped[str] = mapped_column(
+        String(5),
+        default="18:00",
+        nullable=False,
+    )
+    cena_inicio: Mapped[str] = mapped_column(
+        String(5),
+        default="20:00",
+        nullable=False,
+    )
+    cena_fin: Mapped[str] = mapped_column(
+        String(5),
+        default="22:30",
+        nullable=False,
+    )
     fecha_modificacion: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
     )
@@ -26,6 +71,25 @@ class ConfiguracionSistema(BaseModel):
             "elementos_por_pagina": self.elementos_por_pagina,
             "modo_mantenimiento": self.modo_mantenimiento,
             "mensaje_mantenimiento": self.mensaje_mantenimiento,
+            "horario_corte": self.horario_corte,
+            "horarios_comida": {
+                "desayuno": {
+                    "inicio": self.desayuno_inicio,
+                    "fin": self.desayuno_fin,
+                },
+                "almuerzo": {
+                    "inicio": self.almuerzo_inicio,
+                    "fin": self.almuerzo_fin,
+                },
+                "merienda": {
+                    "inicio": self.merienda_inicio,
+                    "fin": self.merienda_fin,
+                },
+                "cena": {
+                    "inicio": self.cena_inicio,
+                    "fin": self.cena_fin,
+                },
+            },
             "fecha_modificacion": self.fecha_modificacion,
         }
 
@@ -61,5 +125,5 @@ class ConfiguracionSistema(BaseModel):
     def __repr__(self) -> str:
         return (
             f"<ConfiguracionSistema id={self.id} items_por_pagina={self.elementos_por_pagina} "
-            f"modo_mantenimiento={self.modo_mantenimiento}>"
+            f"horario_corte={self.horario_corte} modo_mantenimiento={self.modo_mantenimiento}>"
         )

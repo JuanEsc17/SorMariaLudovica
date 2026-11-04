@@ -1,4 +1,5 @@
 """Servicio de ajustes generales del sistema (registro único)."""
+import re
 from typing import Optional, Tuple
 
 from src.core.database import db
@@ -6,10 +7,12 @@ from src.core.models.ConfiguracionSistema import ConfiguracionSistema
 
 MAX_ITEMS_POR_PAGINA = 25
 DEFAULT_ITEMS = 10
+HORA_REGEX = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
 class AjusteService:
     """Lectura y escritura de la configuración del sistema"""
+
     @staticmethod
     def _config() -> ConfiguracionSistema:
         """Devuelve el registro único, creándolo con sus defaults si no existe"""
@@ -19,7 +22,7 @@ class AjusteService:
             db.session.add(config)
             db.session.commit()
         return config
-    
+
     @staticmethod
     def items_por_pagina() -> int:
         """Cantidad de elementos por página para todos los listados"""
@@ -37,12 +40,45 @@ class AjusteService:
         return AjusteService._config().mensaje_mantenimiento
 
     @staticmethod
+    def horario_corte() -> str:
+        """Hora límite del día anterior para carga y modificación de pedidos (HH:MM)"""
+        return AjusteService._config().horario_corte
+
+    @staticmethod
+    def horarios_comida() -> dict:
+        """Diccionario con los horarios de inicio y fin de cada comida"""
+        cfg = AjusteService._config()
+        return {
+            "desayuno": {
+                "inicio": cfg.desayuno_inicio,
+                "fin": cfg.desayuno_fin,
+            },
+            "almuerzo": {
+                "inicio": cfg.almuerzo_inicio,
+                "fin": cfg.almuerzo_fin,
+            },
+            "merienda": {
+                "inicio": cfg.merienda_inicio,
+                "fin": cfg.merienda_fin,
+            },
+            "cena": {
+                "inicio": cfg.cena_inicio,
+                "fin": cfg.cena_fin,
+            },
+        }
+
+    @staticmethod
     def todos() -> dict:
-        """Ajustes listos para la API (/api/configuration)."""
+        """Ajustes completos listos para la API (GET /api/configuration)."""
+        cfg = AjusteService._config()
         return {
             "items_por_pagina": AjusteService.items_por_pagina(),
-            "mantenimiento_activo": AjusteService.mantenimiento_activo(),
-            "mensaje_mantenimiento": AjusteService.mensaje_mantenimiento(),
+            "modo_mantenimiento": cfg.modo_mantenimiento,
+            "mensaje_mantenimiento": cfg.mensaje_mantenimiento,
+            "horario_corte": cfg.horario_corte,
+            "horarios_comida": AjusteService.horarios_comida(),
+            # Alias por compatibilidad
+            "mantenimiento_activo": cfg.modo_mantenimiento,
         }
 
     @staticmethod
@@ -70,5 +106,78 @@ class AjusteService:
         config = AjusteService._config()
         config.modo_mantenimiento = activo
         config.mensaje_mantenimiento = mensaje
+        db.session.commit()
+        return True, None
+
+    @staticmethod
+    def guardar_horario_corte(horario: str) -> Tuple[bool, Optional[str]]:
+        """Valida y guarda el horario de corte (formato HH:MM)."""
+        horario = (horario or "").strip()
+        if not HORA_REGEX.match(horario):
+            return False, "El horario de corte debe tener el formato HH:MM (ej. 18:00)."
+
+        config = AjusteService._config()
+        config.horario_corte = horario
+        db.session.commit()
+        return True, None
+
+    @staticmethod
+    def guardar_horarios_comida(horarios: dict) -> Tuple[bool, Optional[str]]:
+        """Valida y guarda los horarios de inicio y fin de cada comida."""
+        comidas = ("desayuno", "almuerzo", "merienda", "cena")
+        config = AjusteService._config()
+
+        for comida in comidas:
+            datos = horarios.get(comida)
+            if not isinstance(datos, dict):
+                return False, f"Faltan los horarios para '{comida}'."
+            inicio = (datos.get("inicio") or "").strip()
+            fin = (datos.get("fin") or "").strip()
+
+            if not HORA_REGEX.match(inicio) or not HORA_REGEX.match(fin):
+                return False, f"Los horarios de '{comida}' deben tener el formato HH:MM."
+            if inicio >= fin:
+                return False, f"En '{comida}', el horario de inicio debe ser anterior al de fin."
+
+            setattr(config, f"{comida}_inicio", inicio)
+            setattr(config, f"{comida}_fin", fin)
+
+        db.session.commit()
+        return True, None
+
+
+    @staticmethod
+    def guardar_horario_corte(horario: str) -> Tuple[bool, Optional[str]]:
+        """Valida y guarda el horario de corte (formato HH:MM)."""
+        horario = (horario or "").strip()
+        if not HORA_REGEX.match(horario):
+            return False, "El horario de corte debe tener el formato HH:MM (ej. 18:00)."
+
+        config = AjusteService._config()
+        config.horario_corte = horario
+        db.session.commit()
+        return True, None
+
+    @staticmethod
+    def guardar_horarios_comida(horarios: dict) -> Tuple[bool, Optional[str]]:
+        """Valida y guarda los horarios de inicio y fin de cada comida."""
+        comidas = ("desayuno", "almuerzo", "merienda", "cena")
+        config = AjusteService._config()
+
+        for comida in comidas:
+            datos = horarios.get(comida)
+            if not isinstance(datos, dict):
+                return False, f"Faltan los horarios para '{comida}'."
+            inicio = (datos.get("inicio") or "").strip()
+            fin = (datos.get("fin") or "").strip()
+
+            if not HORA_REGEX.match(inicio) or not HORA_REGEX.match(fin):
+                return False, f"Los horarios de '{comida}' deben tener el formato HH:MM."
+            if inicio >= fin:
+                return False, f"En '{comida}', el horario de inicio debe ser anterior al de fin."
+
+            setattr(config, f"{comida}_inicio", inicio)
+            setattr(config, f"{comida}_fin", fin)
+
         db.session.commit()
         return True, None
