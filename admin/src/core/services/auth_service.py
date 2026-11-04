@@ -10,7 +10,6 @@ from google.oauth2 import id_token
 class AuthService:
     """Lógica de negocio para la autenticación de usuarios."""
 
-    
     @staticmethod
     def authenticate_user(email: str, password: str) -> Tuple[Optional[Usuario], Optional[str]]:
         if not email or not password:
@@ -98,7 +97,7 @@ class AuthService:
 
         if not user:
             return None, (
-                "No existe una cuenta registrada con este email. "
+                "No existe una cuenta registrada con este email."
             ), 403
 
         # Comprobar que el usuario esté activo.
@@ -117,9 +116,12 @@ class AuthService:
         nombre_rol = user.rol.nombre if user.rol else None
 
         if nombre_rol not in roles_permitidos:
-            return None, (
-                "No tiene permisos para acceder a esta aplicación."
-            ), 403
+            mensaje = (
+                "Acceso denegado. Los usuarios con rol Administrador deben ingresar por el panel de administración."
+                if nombre_rol == "Administrador"
+                else "No tiene permisos para acceder a esta aplicación."
+            )
+            return None, mensaje, 403
 
         current_app.logger.info(
             "Autenticación con Google exitosa para el usuario ID %s.",
