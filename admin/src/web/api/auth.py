@@ -52,7 +52,7 @@ def api_login():
     token = generar_token_acceso(user.id)
 
     return jsonify({
-        "message": "Inicio de sesión exitoso",
+        "message": "Inicio de sesion exitoso",
         "access_token": token,
         "token_type": "Bearer",
         "user": {
@@ -99,4 +99,34 @@ def api_me():
         "rol": user.rol.nombre if user.rol else None,
         "sector": user.sector.nombre if user.sector else None,
         "sector_id": user.sector_id
+    }), 200
+
+@bp.route("/google", methods=["POST"])
+def api_login_google():
+    """POST /api/auth/google - Iniciar sesión con Google."""
+
+    # Obtener el ID token de Google desde la solicitud JSON
+    data = request.get_json(silent=True) or {}
+    token_google = data.get("id_token")
+
+    user, error, status_code = AuthService.authenticate_google(token_google)
+
+    if error:
+        return jsonify({"error": error}), status_code
+
+    # Generar el mismo token Bearer que utiliza el login tradicional.
+    token = generar_token_acceso(user.id)
+
+    return jsonify({
+        "message": "Inicio de sesion exitoso",
+        "access_token": token,
+        "token_type": "Bearer",
+        "user": {
+            "id": user.id,
+            "nombre": user.nombre,
+            "apellido": user.apellido,
+            "email": user.email,
+            "rol": user.rol.nombre if user.rol else None,
+            "sector_id": user.sector_id
+        }
     }), 200

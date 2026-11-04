@@ -9,6 +9,12 @@ from src.core.models.Sector import Sector
 from src.core.models.Pedido import Pedido
 from src.core.models.DetallePedido import DetallePedido
 from src.core.models.Entrega import Entrega
+from src.core.validators.validaciones_usuario import (
+    validar_nombre, 
+    validar_apellido,
+    validar_dni,
+    validar_email,
+)
 
 
 class UsuarioService:
@@ -101,6 +107,19 @@ class UsuarioService:
         if not email or not nombre or not apellido or not dni or not password or not rol_id:
             return None, "Todos los campos obligatorios deben estar completos."
 
+        # Validaciones de formato mediante validators
+        if not validar_nombre(nombre):
+            return None, "El nombre solo puede contener letras."
+
+        if not validar_apellido(apellido):
+            return None, "El apellido solo puede contener letras."
+
+        if not validar_dni(dni):
+            return None, "El DNI debe contener únicamente números."
+
+        if not validar_email(email):
+            return None, "Ingresá un correo electrónico válido."
+
         # Validar unicidad de Correo Electrónico
         if db.session.query(Usuario).filter(Usuario.email == email).first():
             return None, "Ya existe un usuario registrado con ese correo electrónico."
@@ -157,6 +176,19 @@ class UsuarioService:
         rol_id = datos.get("rol_id")
         sector_id = datos.get("sector_id")
         activo = datos.get("activo", True)
+
+        # Validaciones de formato mediante validators
+        if not validar_nombre(nombre):
+            return None, "El nombre solo puede contener letras."
+        
+        if not validar_apellido(apellido):
+            return None, "El apellido solo puede contener letras."
+        
+        if not validar_dni(dni):
+            return None, "El DNI debe contener únicamente números."
+        
+        if not validar_email(email):
+            return None, "Ingresá un correo electrónico válido."
 
         # Validar unicidad del correo electrónico si cambia
         if email != usuario.email:
