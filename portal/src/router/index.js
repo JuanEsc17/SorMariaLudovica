@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import UnauthorizedView from '../views/UnauthorizedView.vue'
+import MaintenanceView from '../views/MaintenanceView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -12,6 +14,11 @@ const router = createRouter({
       name: 'login',
       component: LoginView,
       meta: { guestOnly: true },
+    },
+    {
+      path: '/mantenimiento',
+      name: 'mantenimiento',
+      component: MaintenanceView,
     },
     {
       path: '/unauthorized',
@@ -24,25 +31,32 @@ const router = createRouter({
       component: HomeView,
       meta: { requiresAuth: true },
     },
-    // Rutas iniciales por rol (según Pág. 38-39 del PDF)
+    // Rutas operativas por rol
     {
       path: '/pedidos',
       name: 'pedidos',
-      component: HomeView, // Placeholder hasta implementar la vista del módulo
+      component: HomeView,
       meta: { requiresAuth: true, roles: ['Jefe de Servicio'] },
     },
     {
       path: '/autorizaciones',
       name: 'autorizaciones',
-      component: HomeView, // Placeholder hasta implementar la vista del módulo
+      component: HomeView,
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
+      path: '/alimentacion/reportes',
+      name: 'reportes',
+      component: () => import('../views/ReportsView.vue'),
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
       path: '/comedor',
       name: 'comedor',
-      component: HomeView, // Placeholder para el modo kiosco
+      component: HomeView,
       meta: { requiresAuth: true, roles: ['Sector Comedor'] },
     },
+    // LA RUTA COMODÍN SIEMPRE VA AL FINAL DE TODO
     {
       path: '/:pathMatch(.*)*',
       redirect: '/',
@@ -50,24 +64,52 @@ const router = createRouter({
   ],
 })
 
-// Navigation Guard global para proteger las rutas
-router.beforeEach((to, from, next) => {
+// Navigation Guard global con carga previa de configuración
+router.beforeEach(async (to, from, next) => {
+  const configStore = useConfigStore()
   const authStore = useAuthStore()
 
-  // 1. Si la ruta requiere estar autenticado y no hay sesión iniciada
+  // 1. Asegurar que la configuración esté cargada desde la API
+  if (!configStore.loaded) {
+    await configStore.fetchConfig()
+  }
+
+  // 2. Control de Modo Mantenimiento
+  if (configStore.isMaintenance) {
+    if (to.path !== '/mantenimiento') {
+      return next({ path: '/mantenimiento' })
+    }
+    return next()
+  } else {
+    // Si el mantenimiento finalizó y estaba en esa pantalla, lo devuelve
+    if (to.path === '/mantenimiento') {
+      return next({ path: authStore.isAuthenticated ? authStore.getRutaInicialPorRol() : '/login' })
+    }
+  }
+
+  // 3. Si requiere estar autenticado y no hay sesión iniciada
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     return next({ path: '/login', query: { redirect: to.fullPath } })
   }
 
-  // 2. Si la ruta es solo para invitados (login) y el usuario ya está autenticado
+  // 4. Si es solo para invitados (login) y ya está autenticado
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return next(authStore.getRutaInicialPorRol())
+    // Si apretó la flecha 'Atrás' del navegador estando dentro de la app, cancelamos el retroceso limpiamente
+    if (from.name && from.path !== '/login') {
+      return next(false)
+    }
+    const target = to.query.redirect || authStore.getRutaInicialPorRol()
+    return next({ path: target, replace: true })
   }
-
-  // 3. Verificación de permisos por rol
-  if (to.meta.roles && to.meta.roles.length > 0) {
-    if (!to.meta.roles.includes(authStore.userRole)) {
+  // 5. Verificación de permisos por rol
+  if (authStore.isAuthenticated) {
+    if (authStore.userRole === 'Administrador') {
       return next({ path: '/unauthorized' })
+    }
+    if (to.meta.roles && to.meta.roles.length > 0) {
+      if (!to.meta.roles.includes(authStore.userRole)) {
+        return next({ path: '/unauthorized' })
+      }
     }
   }
 
