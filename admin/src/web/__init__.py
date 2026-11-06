@@ -31,6 +31,20 @@ def create_app(env="development", static_folder="../../static"):
     session_ext.init_app(app)
     register_maintenance(app)
 
+    @app.before_request
+    def handle_cors_preflight():
+        if request.method == "OPTIONS" and request.path.startswith("/api/"):
+            return app.make_default_options_response()
+
+    @app.after_request
+    def add_cors_headers(response):
+        if request.path.startswith("/api/"):
+            response.headers["Access-Control-Allow-Origin"] = request.headers.get("Origin", "*")
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+            response.headers["Access-Control-Expose-Headers"] = "Content-Disposition"
+        return response
+
     @app.route('/')
     @login_required
     def home():
