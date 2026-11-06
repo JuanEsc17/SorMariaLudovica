@@ -1,8 +1,8 @@
-"""Modo mantenimiento: bloquea el sitio con un 503 cuando está activo."""
+"""Modo mantenimiento: bloquea el portal operativo con 503 pero no afecta al Administrador."""
 from flask import jsonify, render_template, request
 
 from src.core.services.ajuste_service import AjusteService
-from src.web.decorators.auth import get_current_user
+from src.web.decorators.auth import ADMINISTRADOR, get_current_user
 
 
 def register_maintenance(app):
@@ -10,29 +10,29 @@ def register_maintenance(app):
 
     @app.before_request
     def modo_mantenimiento():
-        # Permitir peticiones OPTIONS (CORS preflight) y recursos estáticos
+        # 1. Peticiones CORS preflight (OPTIONS) y archivos estáticos (CSS, JS, imágenes)
         if request.method == "OPTIONS" or request.endpoint in (None, "static"):
             return
 
-        # El frontend necesita leer /api/configuration (mensaje) y el kiosco monitorear /api/health
+        # 2. Endpoints que deben responder siempre (lectura de estado y health check)
         if request.path.startswith(("/api/configuration", "/api/health")):
             return
 
-        # El frontend necesita leer /api/configuration siempre para saber el estado y el mensaje
-        if request.path.startswith("/api/configuration"):
-            return
-
-        # Si el mantenimiento no está activo, flujo normal
+        # 3. Si el mantenimiento está apagado, flujo 100% normal
         if not AjusteService.mantenimiento_activo():
             return
 
-        # Permitir login y logout de la app privada del Administrador
-        if request.endpoint in ("admin_auth.login", "admin_auth.logout"):
+        # 4. EL ADMINISTRADOR Y LA APP PRIVADA NUNCA SE BLOQUEAN:
+        # Permite libre acceso a todas las rutas de la app privada (/admin/* y /perfil)
+        if request.path.startswith(("/admin", "/perfil")):
             return
 
-        # Administrador con permiso setting_update en la app privada Jinja para poder desactivarlo
+        # Si el usuario ya está autenticado con rol Administrador, puede navegar libremente
         user = get_current_user()
-        if user and user.activo and user.tiene_permiso("setting_update"):
+        if user and user.activo and (
+            (user.rol and user.rol.nombre == ADMINISTRADOR)
+            or user.tiene_permiso("setting_update")
+        ):
             return
 
         mensaje = (
@@ -40,7 +40,7 @@ def register_maintenance(app):
             or "El sitio se encuentra en mantenimiento. Por favor intente más tarde."
         )
 
-        # Respuesta JSON para todos los endpoints de la API REST (/api/*)
+        # 5. Para todas las rutas operativas de la API REST (/api/*): 503 JSON unificado
         if request.path.startswith("/api/"):
             return (
                 jsonify(
@@ -55,5 +55,5 @@ def register_maintenance(app):
                 503,
             )
 
-        # Respuesta HTML para la app privada Jinja
+        # 6. Para accesos anónimos a la raíz web (/): pantalla informativa HTML
         return render_template("mantenimiento.html", mensaje=mensaje), 503

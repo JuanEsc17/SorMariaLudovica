@@ -28,6 +28,8 @@ class Config:
     #No se envia la cookie desde formularios de otros sitios (anti CSRF)
     SESSION_COOKIE_SAMESITE = 'Lax'
 
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
+
 class DevelopmentConfig(Config):
     TESTING = False
     DB_USER = os.environ.get('DB_USER', 'admin')
