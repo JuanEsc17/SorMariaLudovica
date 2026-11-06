@@ -33,7 +33,7 @@ def login():
                 usuario.id,
             )
             flash(
-                "Acceso denegado. Solo usuarios con rol Administrador pueden acceder a este panel.",
+                "Acceso denegado.",
                 "danger"
             )
             return render_template("auth/login.html", email=email)

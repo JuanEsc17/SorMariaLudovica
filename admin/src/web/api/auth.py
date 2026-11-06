@@ -9,6 +9,12 @@ bp = Blueprint("api_auth", __name__)
 
 TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60
 
+ROLES_OPERATIVOS = {
+    "Jefe de Servicio",
+    "Servicio de Alimentacion",
+    "Sector Comedor"
+}
+
 
 def generar_token_acceso(usuario_id: int) -> str:
     """Genera un token firmado con una validez máxima de tiempo."""
@@ -21,7 +27,6 @@ def obtener_usuario_desde_peticion():
     Obtiene el usuario autenticado mediante un token Bearer.
     1. Intenta leer el token del header 'Authorization: Bearer <token>'
     """
-    # 1. Verificar si viene el header Authorization: Bearer <token>
     auth_header = request.headers.get("Authorization", "")
     scheme, separator, token = auth_header.partition(" ")
     if scheme.lower() != "bearer" or not separator or not token:
@@ -29,7 +34,6 @@ def obtener_usuario_desde_peticion():
 
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
-        # Validez del token: 2 horas (7200 segundos)
         data = serializer.loads(token, salt="api-auth-token", max_age=TOKEN_MAX_AGE_SECONDS)
         return db.session.get(Usuario, data.get("user_id"))
     except (BadSignature, SignatureExpired):
@@ -48,11 +52,17 @@ def api_login():
     if error:
         return jsonify({"error": error}), 401
 
+    nombre_rol = user.rol.nombre if user.rol else None
+    if nombre_rol not in ROLES_OPERATIVOS:
+        return jsonify({
+            "error": "Acceso denegado. Los usuarios con rol Administrador deben acceder desde el panel de administración."
+        }), 403
+
     # Generar token de acceso para la API REST (Bearer)
     token = generar_token_acceso(user.id)
 
     return jsonify({
-        "message": "Inicio de sesión exitoso",
+        "message": "Inicio de sesion exitoso",
         "access_token": token,
         "token_type": "Bearer",
         "user": {
@@ -66,7 +76,6 @@ def api_login():
     }), 200
 
 
-
 @bp.route("/logout", methods=["POST"])
 def api_logout():
     """POST /api/auth/logout - Cerrar sesión en el cliente."""
@@ -77,7 +86,6 @@ def api_logout():
     return jsonify({
         "message": "Cierre de sesión exitoso. Elimine el token de acceso."
     }), 200
-
 
 
 @bp.route("/me", methods=["GET"])
@@ -99,4 +107,32 @@ def api_me():
         "rol": user.rol.nombre if user.rol else None,
         "sector": user.sector.nombre if user.sector else None,
         "sector_id": user.sector_id
+    }), 200
+
+
+@bp.route("/google", methods=["POST"])
+def api_login_google():
+    """POST /api/auth/google - Iniciar sesión con Google."""
+    data = request.get_json(silent=True) or {}
+    token_google = data.get("id_token")
+
+    user, error, status_code = AuthService.authenticate_google(token_google)
+
+    if error:
+        return jsonify({"error": error}), status_code
+
+    token = generar_token_acceso(user.id)
+
+    return jsonify({
+        "message": "Inicio de sesion exitoso",
+        "access_token": token,
+        "token_type": "Bearer",
+        "user": {
+            "id": user.id,
+            "nombre": user.nombre,
+            "apellido": user.apellido,
+            "email": user.email,
+            "rol": user.rol.nombre if user.rol else None,
+            "sector_id": user.sector_id
+        }
     }), 200

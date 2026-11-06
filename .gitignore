@@ -117,13 +117,15 @@ AGENTS.md
 # flask specific
 # ==========================================
 flask_session/
+.ia
 
 # ==========================================
-# Node.js / Vue / Vite
+# Portal
 # ==========================================
 
 # Dependencias
 node_modules/
+**/node_modules/
 jspm_packages/
 
 # Logs
@@ -169,3 +171,4 @@ __screenshots__/
 
 # TypeScript
 *.tsbuildinfo
+

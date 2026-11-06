@@ -6,6 +6,7 @@ from ...core.models.DetallePedido import DetallePedido
 from ...core.models.Entrega import Entrega
 from sqlalchemy import select, exists
 from flask import current_app
+import re
 
 def validate_personnel_data(data: dict, is_update: bool = False, current_id: Optional[int] = None) -> list[str]:
     """
@@ -28,6 +29,9 @@ def validate_personnel_data(data: dict, is_update: bool = False, current_id: Opt
     tipo_menu_id = data.get("tipo_menu_id")
     sector_id = data.get("sector_id")
 
+    # Patrón para permitir solo letras, acentos, eñes y espacios
+    patron_letras = r"^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s'-]+$"
+
     if not is_update:
         if not dni:
             errors.append("El DNI es obligatorio.")
@@ -46,6 +50,16 @@ def validate_personnel_data(data: dict, is_update: bool = False, current_id: Opt
         if not tipo_menu_id:
             errors.append("Debe seleccionar un tipo de menú por defecto.")
 
+    # Validaciones de formato (corren tanto en creación como en actualización si el campo viene con datos.)
+    if nombre:
+        if not re.match(patron_letras, nombre):
+            errors.append("El nombre solo debe contener letras.")
+
+    if apellido:
+        if not re.match(patron_letras,apellido):
+            errors.append("El apellido solo debe contener letras.")
+
+    # Validación de DNI duplicado.
     if dni:
         query = select(Personal).where(Personal.dni == dni)
         if is_update and current_id:
@@ -54,6 +68,7 @@ def validate_personnel_data(data: dict, is_update: bool = False, current_id: Opt
         if existing: 
             errors.append(f"Ya existe una persona registrada con el DNI {dni}.")
 
+    # Validación de sector para personal fijo.
     if tipo_personal_id:
         tipo_personal = db.session.get(TipoPersonal, tipo_personal_id)
         if tipo_personal and "fijo" in tipo_personal.nombre.lower() and not sector_id:

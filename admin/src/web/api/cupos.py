@@ -1,3 +1,5 @@
+# src/web/api/cupos.py
+"""Endpoints de gestión de cupos por sector y comida (rol Servicio de Alimentación)."""
 from flask import Blueprint, request, jsonify, g, current_app
 from src.core.services.cupo_service import CupoService, MAX_POR_PAGINA
 from src.core.models.DetallePedido import TipoComidaEnum
@@ -9,10 +11,8 @@ bp = Blueprint("cupos", __name__)
 def _leer_json():
     """Comprueba que el cuerpo de la petición sea un objeto JSON."""
     data = request.get_json(silent=True)
-
     if not isinstance(data, dict):
         return None
-
     return data
 
 
@@ -47,7 +47,7 @@ def _tipo_comida_desde_json(valor):
 
 
 def _validar_entero_positivo(valor):
-    """Indica si el valor es un entero positivo"""
+    """Indica si el valor es un entero positivo."""
     return type(valor) is int and valor > 0
 
 
@@ -61,8 +61,8 @@ def _sector_propio_obligatorio(usuario):
 @bp.route("", methods=["GET"])
 @api_permiso_requerido("cupo_index")
 def listar_cupos():
-    """Lista todos los cupos"""
-    usuario =g.usuario
+    """Lista todos los cupos con filtros opcionales."""
+    usuario = g.usuario
     current_app.logger.info(
         "Usuario %s consultó el listado de cupos.",
         usuario.id,
@@ -77,8 +77,8 @@ def listar_cupos():
             )
             return jsonify({"error": "El usuario no tiene un sector asignado."}), 403
 
-    sector_raw = request.args.get("sector")
-    tipo_raw = request.args.get("tipo_comida")
+    sector_raw = request.args.get("sector") or request.args.get("sector_id")
+    tipo_raw = request.args.get("tipo_comida") or request.args.get("comida")
 
     if sector_raw is not None:
         try:
@@ -94,7 +94,9 @@ def listar_cupos():
     if tipo_raw:
         tipo_comida = _tipo_comida_desde_json(tipo_raw)
         if tipo_comida is None:
-            return jsonify({"error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."}), 400
+            return jsonify({
+                "error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."
+            }), 400
 
     if usuario.rol.nombre == "Jefe de Servicio":
         if sector_id is not None and sector_id != sector_propio:
@@ -154,12 +156,12 @@ def obtener_cupo(id_cupo):
 def crear_cupo():
     """Crea un cupo para un sector activo."""
     data = _leer_json()
-
     if data is None:
         return jsonify({"error": "El cuerpo debe ser un objeto JSON válido."}), 400
 
-    sector_id = data.get("sector_id")
-    tipo_comida = _tipo_comida_desde_json(data.get("tipo_comida"))
+    sector_id = data.get("sector_id") if "sector_id" in data else data.get("sector")
+    tipo_raw = data.get("tipo_comida") if "tipo_comida" in data else data.get("comida")
+    tipo_comida = _tipo_comida_desde_json(tipo_raw)
     cantidad = data.get("cantidad")
 
     if not _validar_entero_positivo(sector_id):
@@ -167,7 +169,7 @@ def crear_cupo():
 
     if tipo_comida is None:
         return jsonify({
-            "error": "El tipo de comida no es válido,tipo_comida debe ser desayuno, almuerzo, merienda o cena."
+            "error": "El tipo de comida no es válido, tipo_comida debe ser desayuno, almuerzo, merienda o cena."
         }), 400
 
     if not _validar_entero_positivo(cantidad):
@@ -189,14 +191,20 @@ def crear_cupo():
 @bp.route("/<int:id_cupo>", methods=["PUT"])
 @api_permiso_requerido("cupo_update")
 def actualizar_cupo(id_cupo):
-    """Actualiza un cupo existente."""
+    """
+    PUT /api/quotas/<id> - Modifica un cupo.
+    Validaciones de Etapa 2:
+    - 400 si cantidad no es mayor que cero o el sector está inactivo.
+    - 404 si el cupo no existe.
+    - 409 si ya existe otro cupo para el mismo sector y tipo de comida.
+    """
     data = _leer_json()
-
     if data is None:
         return jsonify({"error": "El cuerpo debe ser un objeto JSON válido."}), 400
 
-    sector_id = data.get("sector_id")
-    tipo_comida = _tipo_comida_desde_json(data.get("tipo_comida"))
+    sector_id = data.get("sector_id") if "sector_id" in data else data.get("sector")
+    tipo_raw = data.get("tipo_comida") if "tipo_comida" in data else data.get("comida")
+    tipo_comida = _tipo_comida_desde_json(tipo_raw)
     cantidad = data.get("cantidad")
 
     if not _validar_entero_positivo(sector_id):
@@ -226,14 +234,12 @@ def actualizar_cupo(id_cupo):
 @bp.route("/<int:id_cupo>", methods=["DELETE"])
 @api_permiso_requerido("cupo_destroy")
 def eliminar_cupo(id_cupo):
-
+    """Elimina un cupo por ID."""
     cupo = CupoService.obtener_cupo_por_id(id_cupo)
-
     if cupo is None:
         return jsonify({"error": "El cupo no existe."}), 404
 
     usuario = g.usuario
-
     if (
         usuario.rol.nombre == "Jefe de Servicio"
         or usuario.rol.nombre == "Sector Comedor"
@@ -249,7 +255,6 @@ def eliminar_cupo(id_cupo):
         }), 403
 
     eliminado, error, estado = CupoService.eliminar_cupo(id_cupo)
-
     if not eliminado:
         return jsonify({"error": error}), estado
 

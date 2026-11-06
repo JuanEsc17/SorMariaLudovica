@@ -59,13 +59,20 @@ def registrar_entrega():
     Body JSON:
         - tipo_comida: desayuno | almuerzo | merienda | cena
         - responsable_id: id de personal que retira
+        - responsable_tercero: {dni.nombre,apellido} si retira un tercero
         - personas: lista de ids de personal incluidos en el retiro
+        El responsable es obligatorio si hay mas de una persona; sino con una esa es la responsable
 
+    Si el responsable es un tercero, se debe proporcionar su información (DNI, nombre y apellido).
+    El tipo de menú se toma de la solicitud de comida de cada persona; se ignora si se envía
     La fecha, la hora y el usuario los completa el servidor.
 
     Respuesta:
         - 201 con la entrega registrada.
-        - 400 si los datos son inválidos o alguna persona no tiene autorización vigente.
+        - 400 si los datos son inválidos, 
+        falta el responsable en un retiro de varias personas,
+        el dni de un tercero no es válido  o pertenece a personal registrado,
+        o alguna persona no tiene autorización vigente.
         - 409 si alguna persona ya retiró esa comida.
     """
     datos, errores_validacion = validar_nueva_entrega(request.get_json(silent=True))
@@ -79,7 +86,8 @@ def registrar_entrega():
         usuario_id=g.usuario.id,
         tipo_comida=datos["tipo_comida"],
         personas_ids=datos["personas"],
-        responsable_id=datos["responsable_id"],
+        responsable_id=datos.get("responsable_id"),
+        tercero=datos.get("responsable_tercero")
     )
 
     if mensaje_error:
