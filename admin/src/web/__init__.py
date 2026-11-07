@@ -3,7 +3,7 @@ from flask import render_template, jsonify, request,session
 from src.web.handlers import errors
 from src.web.handlers.mantenimiento import register_maintenance
 from .config import config
-from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries, personnel_types, health, resident_lunches
+from src.web.api import sectors, menu, personnel, cupos, configuration, authorized_meals, deliveries, requests, authorizations, summaries, personnel_types, health, resident_lunches, authorization_dates
 from src.web.controllers.admin import auth, usuarios, sectores, personal, tipos_menu, ajustes,perfil
 from src.core.database import db, create_tables
 from src.web.decorators.auth import get_current_user, login_required
@@ -60,7 +60,7 @@ def create_app(env="development", static_folder="../../static"):
 
     app.register_blueprint(requests.bp, url_prefix="/api/requests")
     app.register_blueprint(authorizations.bp, url_prefix="/api/authorizations") 
-    app.register_blueprint(authorizations.dates_bp, url_prefix="/api/authorization-dates")
+    app.register_blueprint(authorization_dates.bp, url_prefix="/api/authorization-dates")
     app.register_blueprint(sectors.bp, url_prefix="/api/sectors")
     app.register_blueprint(menu.bp, url_prefix="/api/menu-types")
     app.register_blueprint(personnel.bp, url_prefix="/api/personnel")
