@@ -116,7 +116,7 @@ def crear_pedido(
     # En cargas semanales o mensuales, si algún día superó el corte, no se registra ningún día.
     dias_total = (f_hasta - f_desde).days + 1
     fechas_a_cargar = [f_desde + timedelta(days=offset) for offset in range(dias_total)]
-    fechas_con_corte = _fechas_con_corte_superado(fechas_a_cargar)
+    fechas_con_corte = AjusteService.fechas_con_corte_superado(fechas_a_cargar)
     if fechas_con_corte:
         fechas_str = [f.isoformat() for f in fechas_con_corte]
         mensaje = (
@@ -248,7 +248,7 @@ def modificar_pedido(
 
     # Regla: no puede modificarse si ya superó su corte, ni asignarle fechas pasadas o con corte superado
     fechas_a_validar = {pedido.fecha_desde, f_desde, f_hasta}
-    fechas_invalidas = _fechas_con_corte_superado(list(fechas_a_validar))
+    fechas_invalidas = AjusteService.fechas_con_corte_superado(list(fechas_a_validar))
     if fechas_invalidas:
         fechas_str = [f.isoformat() for f in fechas_invalidas]
         mensaje = (
@@ -339,7 +339,7 @@ def eliminar_pedido(pedido_id: int, sector_id: int) -> Tuple[bool, Optional[str]
         )
 
     # Regla: no puede eliminarse una vez pasado su horario de corte
-    fechas_invalidas = _fechas_con_corte_superado([pedido.fecha_desde])
+    fechas_invalidas = AjusteService.fechas_con_corte_superado([pedido.fecha_desde])
     if fechas_invalidas:
         fecha_str = pedido.fecha_desde.isoformat()
         mensaje = (
@@ -680,27 +680,3 @@ def _serializar_pedido_completo(pedido: Pedido) -> dict:
 
     resumen["detalles"] = detalles_personas
     return resumen
-
-def _calcular_corte_fecha(fecha: date, horario_str: str) -> datetime:
-    """Calcula el datetime límite para una fecha dada (día anterior a las HH:MM)."""
-    try:
-        partes = horario_str.split(":")
-        hora = int(partes[0])
-        minuto = int(partes[1])
-    except (ValueError, IndexError, AttributeError):
-        hora, minuto = 18, 0
-    dia_limite = fecha - timedelta(days=1)
-    return datetime.combine(dia_limite, time(hora, minuto))
-
-
-def _fechas_con_corte_superado(fechas: List[date], ahora: Optional[datetime] = None) -> List[date]:
-    """Devuelve las fechas pasadas o cuyo horario de corte ya fue superado según el horario del sistema."""
-    if ahora is None:
-        ahora = datetime.now()
-    horario_str = AjusteService.horario_corte()
-    fechas_invalidas = []
-    for f in fechas:
-        corte_dt = _calcular_corte_fecha(f, horario_str)
-        if ahora > corte_dt:
-            fechas_invalidas.append(f)
-    return fechas_invalidas
