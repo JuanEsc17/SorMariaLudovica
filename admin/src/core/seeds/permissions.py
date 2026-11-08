@@ -50,6 +50,9 @@ def seed_permissions():
         "authorization_show",
         "authorization_update",
         "authorization_reject",
+        "authorization_date_index",
+        # Almuerzos de residentes
+        "resident_lunch_new",
         # Comidas autorizadas, entregas y resúmenes
         "authorized_meal_index",
         "authorized_meal_show",
@@ -123,6 +126,9 @@ def seed_permissions():
             permisos_map["authorization_show"],
             permisos_map["authorization_update"],
             permisos_map["authorization_reject"],
+            permisos_map["authorization_date_index"],
+            # Almuerzos de residentes
+            permisos_map["resident_lunch_new"],
             # Administración y consulta de cupos
             permisos_map["cupo_index"],
             permisos_map["cupo_show"],
