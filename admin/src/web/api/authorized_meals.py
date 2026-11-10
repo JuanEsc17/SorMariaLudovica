@@ -18,7 +18,7 @@ def _fila_csv(item):
     """Convierte una persona agrupada en una fila del CSV."""
     persona = item["persona"]
     return [
-        item["fecha"],
+        item["fecha"], #devuelve fecha en el csv  xq sino no sabes de que dia es cada fila 
         f"{persona['apellido']}, {persona['nombre']}",
         persona["dni"],
         item["sector"],
