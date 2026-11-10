@@ -3,7 +3,7 @@ from sqlalchemy import or_
 
 from src.core.database import db
 from src.core.models.DetalleEntrega import DetalleEntrega
-from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum
+from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum, TipoComidaEnum
 from src.core.models.Pedido import EstadoPedidoEnum, Pedido
 from src.core.models.Personal import Personal
 
@@ -38,13 +38,15 @@ def _ordenar(consulta):
     )
 
 
-def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None,
+
+def buscar_comidas_autorizadas(fecha_desde=None, fecha_hasta=None, dni=None, nombre=None,
                                 sector_id=None, tipo_comida=None):
     """
     Busca comidas autorizadas aplicando los filtros recibidos (todos opcionales y combinables).
 
     Args:
-        fecha: date de la comida.
+        fecha_desde: date de inicio del rango.
+        fecha_hasta: date de fin del rango.
         dni: DNI exacto de la persona.
         nombre: texto a buscar en nombre o apellido.
         sector_id: id del sector del pedido.
@@ -54,8 +56,8 @@ def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None,
         Lista de tuplas (DetallePedido, entrega_id o None).
     """
     consulta = consulta_comidas_autorizadas()
-    if fecha:
-        consulta = consulta.filter(DetallePedido.fecha == fecha)
+    if fecha_desde and fecha_hasta:
+        consulta = consulta.filter(DetallePedido.fecha.between(fecha_desde, fecha_hasta))
     if dni:
         consulta = consulta.filter(Personal.dni == dni)
     if nombre:
@@ -133,3 +135,31 @@ def resumir(filas):
         "total_entregadas": entregadas,
         "total_pendientes": total - entregadas,
     }
+
+def agrupar_por_persona(filas):
+    """
+    Agrupa las comidas autorizadas por persona y por día.
+
+    Cada comida del día queda con su estado:
+        - "entregada": autorizada y ya retirada.
+        - "pendiente": autorizada y todavía no retirada.
+        - "no_autorizada": no tiene autorización ese día.
+
+    Returns:
+        Lista de diccionarios {"persona", "fecha", "estados", "comidas"},
+        en el mismo orden en que vienen las filas. con paginacion.
+    """
+    resumen = {}
+    for detalle, entrega_id in filas:
+        clave = (detalle.personal_id, detalle.fecha)
+        if clave not in resumen:
+            resumen[clave] = {
+                "persona": serializar_persona(detalle.personal),
+                "fecha": detalle.fecha.isoformat(),
+                "estados": {tipo.value: "no_autorizada" for tipo in TipoComidaEnum},
+                "comidas": [],
+            }
+        estado = "entregada" if entrega_id is not None else "pendiente"
+        resumen[clave]["estados"][detalle.tipo_comida.value] = estado
+        resumen[clave]["comidas"].append(serializar_comida(detalle, entrega_id))
+    return list(resumen.values())
