@@ -1,4 +1,5 @@
 # src/core/services/auth_service.py
+import os
 from typing import Optional, Tuple
 from flask import current_app
 from werkzeug.security import check_password_hash
@@ -61,7 +62,7 @@ class AuthService:
         if not token_google:
             return None, "Falta el ID token de Google.", 400
 
-        client_id = current_app.config.get("GOOGLE_CLIENT_ID")
+        client_id = current_app.config.get("GOOGLE_CLIENT_ID") or os.getenv("GOOGLE_CLIENT_ID")
 
         if not client_id:
             current_app.logger.error(

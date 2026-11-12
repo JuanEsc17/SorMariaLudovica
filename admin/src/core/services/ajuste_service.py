@@ -1,6 +1,7 @@
 """Servicio de ajustes generales del sistema (registro único)."""
 import re
-from typing import Optional, Tuple
+from datetime import date, datetime, time, timedelta
+from typing import List, Optional, Tuple
 
 from src.core.database import db
 from src.core.models.ConfiguracionSistema import ConfiguracionSistema
@@ -43,6 +44,30 @@ class AjusteService:
     def horario_corte() -> str:
         """Hora límite del día anterior para carga y modificación de pedidos (HH:MM)"""
         return AjusteService._config().horario_corte
+
+    @staticmethod
+    def calcular_corte_fecha(fecha: date) -> datetime:
+        """Calcula el datetime límite para una fecha dada (día anterior a horario_corte)."""
+        horario_str = AjusteService.horario_corte()
+        try:
+            partes = horario_str.split(":")
+            hora, minuto = int(partes[0]), int(partes[1])
+        except (ValueError, IndexError, AttributeError):
+            hora, minuto = 18, 0
+        dia_limite = fecha - timedelta(days=1)
+        return datetime.combine(dia_limite, time(hora, minuto))
+
+    @staticmethod
+    def fechas_con_corte_superado(fechas: List[date], ahora: Optional[datetime] = None) -> List[date]:
+        """Devuelve las fechas pasadas o cuyo horario de corte ya fue superado según el horario del sistema."""
+        if ahora is None:
+            ahora = datetime.now()
+        fechas_invalidas = []
+        for f in fechas:
+            corte_dt = AjusteService.calcular_corte_fecha(f)
+            if ahora > corte_dt:
+                fechas_invalidas.append(f)
+        return fechas_invalidas
 
     @staticmethod
     def horarios_comida() -> dict:

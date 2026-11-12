@@ -6,13 +6,11 @@ from src.web.decorators.auth import api_permiso_requerido
 from src.web.handlers import errors
 from src.web.validators.authorization_validator import (
     validar_filtros_autorizacion,
-    validar_filtros_fechas_autorizacion,
     validar_payload_autorizacion,
     validar_payload_rechazo,
 )
 
 bp = Blueprint("api_authorizations", __name__)
-dates_bp = Blueprint("api_authorization_dates", __name__)
 
 def _responder_error(mensaje: str, status: int):
     """Traduce el código de estado del servicio a la respuesta HTTP estándar."""
@@ -97,19 +95,3 @@ def api_rechazar_pedido(request_id: int):
         return _responder_error(mensaje_error, status)
 
     return jsonify(pedido), 200
-
-@dates_bp.route("", methods=["GET"], strict_slashes=False)
-@dates_bp.route("/", methods=["GET"], strict_slashes=False)
-@api_permiso_requerido("authorization_index")
-def api_fechas_con_pedidos():
-    """GET /api/authorization-dates - Lista fechas del rango que tienen pedidos y sus totales."""
-    filtros, errores = validar_filtros_fechas_autorizacion(request.args)
-    if errores:
-        current_app.logger.warning(
-            "Usuario %s envió parámetros inválidos en /api/authorization-dates: %s",
-            g.usuario.id, errores,
-        )
-        return errors.bad_request(details=errores)
-
-    fechas = authorization_service.obtener_fechas_con_pedidos(filtros)
-    return jsonify(fechas), 200

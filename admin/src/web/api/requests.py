@@ -153,12 +153,12 @@ def api_eliminar_pedido(request_id: int):
     if sector_id is None:
         return errors.forbidden()
 
-    _, mensaje_error, status = request_service.eliminar_pedido(
+    _, mensaje_error, status, detalles_error = request_service.eliminar_pedido(
         pedido_id=request_id,
         sector_id=sector_id,
     )
     if mensaje_error:
-        return _responder_error(mensaje_error, status)
+        return _responder_error(mensaje_error, status, details=detalles_error)
 
     current_app.logger.info("Usuario %s eliminó el pedido %s.", g.usuario.id, request_id)
 
