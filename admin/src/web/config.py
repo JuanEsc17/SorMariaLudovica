@@ -9,7 +9,9 @@ _ROOT_DIR = _ADMIN_DIR.parent
 
 load_dotenv(_ROOT_DIR / ".env")
 load_dotenv(_ADMIN_DIR / ".env")
+load_dotenv(_ADMIN_DIR / ".env.production")
 load_dotenv(Path.cwd() / ".env")
+load_dotenv(Path.cwd() / ".env.production")
 load_dotenv()
 
 class Config:

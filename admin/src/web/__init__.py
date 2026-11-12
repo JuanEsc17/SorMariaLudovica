@@ -29,8 +29,10 @@ def create_app(env="development", static_folder="../../static"):
         _admin_dir = Path(__file__).resolve().parents[2]
         load_dotenv(_admin_dir.parent / ".env")
         load_dotenv(_admin_dir / ".env")
+        load_dotenv(_admin_dir / ".env.production")
         load_dotenv(Path.cwd() / ".env")
-        app.config["GOOGLE_CLIENT_ID"] = os.getenv("GOOGLE_CLIENT_ID")
+        load_dotenv(Path.cwd() / ".env.production")
+        app.config["GOOGLE_CLIENT_ID"] = os.getenv("GOOGLE_CLIENT_ID") or os.getenv("VITE_GOOGLE_CLIENT_ID")
     db.init_app(app)
     with app.app_context():
         create_tables()
