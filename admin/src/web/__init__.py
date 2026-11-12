@@ -22,6 +22,15 @@ def create_app(env="development", static_folder="../../static"):
     app.json.sort_keys = False  # para que no ordene las llaves del json alfabeticamente y las deje en el orden que las ponemos
 
     app.config.from_object(config[env])
+    if not app.config.get("GOOGLE_CLIENT_ID"):
+        import os
+        from pathlib import Path
+        from dotenv import load_dotenv
+        _admin_dir = Path(__file__).resolve().parents[2]
+        load_dotenv(_admin_dir.parent / ".env")
+        load_dotenv(_admin_dir / ".env")
+        load_dotenv(Path.cwd() / ".env")
+        app.config["GOOGLE_CLIENT_ID"] = os.getenv("GOOGLE_CLIENT_ID")
     db.init_app(app)
     with app.app_context():
         create_tables()
