@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from sqlalchemy import func, String, DateTime, ForeignKey, Boolean
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 from ..database import BaseModel
 
 
@@ -50,26 +50,10 @@ class Personal(BaseModel):
         onupdate=func.now()
     )
 
-    # Compatibilidad hacia atrás
-    @property
-    def id_personal(self) -> int:
-        return self.id
-
-    @property
-    def first_name(self) -> str:
-        return self.nombre
-
-    @first_name.setter
-    def first_name(self, value: str) -> None:
-        self.nombre = value
-
-    @property
-    def last_name(self) -> str:
-        return self.apellido
-
-    @last_name.setter
-    def last_name(self, value: str) -> None:
-        self.apellido = value
+    # Compatibilidad hacia atrás (queries y atributos)
+    id_personal = synonym("id")
+    first_name = synonym("nombre")
+    last_name = synonym("apellido")
 
     @property
     def personnel_type_id(self) -> int:

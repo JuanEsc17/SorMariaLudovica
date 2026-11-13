@@ -40,6 +40,7 @@ def seed_sectors():
         {"nombre": "Neurocirugía", "descripcion": "Servicio e intervenciones de neurocirugía", "activo": True},
         {"nombre": "Hermanas", "descripcion": "Pastoral de la salud y congregación de hermanas", "activo": True},
         {"nombre": "Residentes Jefes", "descripcion": "Jefatura y coordinación de médicos residentes", "activo": True},
+        {"nombre": "Residentes", "descripcion": "Sector para los almuerzos de médicos residentes", "activo": True},
         {"nombre": "Niño Sano 63 y 16", "descripcion": "Consultorios externos de niño sano (sede 63 y 16)", "activo": True},
         {"nombre": "Genética IDIP", "descripcion": "Instituto de Desarrollo e Investigaciones Pediátricas - Genética", "activo": True},
     ]
