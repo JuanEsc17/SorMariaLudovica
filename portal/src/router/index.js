@@ -57,6 +57,12 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
+      path: '/alimentacion/residentes',
+      name: 'almuerzos-residentes',
+      component: () => import('../views/ResidentLunchesView.vue'),
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
       path: '/comedor',
       name: 'comedor',
       component: HomeView,
