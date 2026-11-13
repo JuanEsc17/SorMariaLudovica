@@ -238,6 +238,7 @@ async function guardarCupo() {
 
   if (res.success) {
     cerrarModal()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   } else {
     // Si la API devuelve un conflicto (409) o error de validación (400)
     if (res.status === 409) {
@@ -293,12 +294,18 @@ onMounted(async () => {
 
     <!-- MENSAJES DE ALERTA GLOBALES -->
     <div v-if="exitoMsg" class="alert-success">
-      <span>{{ exitoMsg }}</span>
+      <div class="alert-content">
+        <span class="alert-icon">✓</span>
+        <span>{{ exitoMsg }}</span>
+      </div>
       <button class="btn-close-alert" @click="quotasStore.limpiarMensajes" aria-label="Cerrar">×</button>
     </div>
 
     <div v-if="errorMsg" class="alert-error">
-      <span>{{ errorMsg }}</span>
+      <div class="alert-content">
+        <span class="alert-icon">⚠️</span>
+        <span>{{ errorMsg }}</span>
+      </div>
       <button class="btn-close-alert" @click="quotasStore.limpiarMensajes" aria-label="Cerrar">×</button>
     </div>
 
@@ -682,6 +689,18 @@ onMounted(async () => {
   border-radius: 8px;
   font-size: 0.92rem;
   font-weight: 500;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.alert-content {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.alert-icon {
+  font-weight: 700;
+  font-size: 1.05rem;
 }
 
 .alert-success {

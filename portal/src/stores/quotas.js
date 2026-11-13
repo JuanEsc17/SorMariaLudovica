@@ -44,9 +44,11 @@ export const useQuotasStore = defineStore('quotas', () => {
     }
   }
 
-  async function cargarCupos() {
+  async function cargarCupos(options = {}) {
     cargando.value = true
-    limpiarMensajes()
+    if (!options.mantenerMensajes) {
+      limpiarMensajes()
+    }
 
     try {
       const queryParams = new URLSearchParams()
@@ -84,8 +86,8 @@ export const useQuotasStore = defineStore('quotas', () => {
       }
 
       const resp = await apiClient.post('/quotas', payload)
+      await cargarCupos({ mantenerMensajes: true })
       exitoMsg.value = resp?.mensaje || 'Cupo creado exitosamente.'
-      await cargarCupos()
       return { success: true, data: resp }
     } catch (err) {
       const mensaje = err.message || 'Error al crear el cupo.'
@@ -108,8 +110,8 @@ export const useQuotasStore = defineStore('quotas', () => {
       }
 
       const resp = await apiClient.put(`/quotas/${id}`, payload)
+      await cargarCupos({ mantenerMensajes: true })
       exitoMsg.value = resp?.mensaje || 'Cupo actualizado exitosamente.'
-      await cargarCupos()
       return { success: true, data: resp }
     } catch (err) {
       const mensaje = err.message || 'Error al actualizar el cupo.'
