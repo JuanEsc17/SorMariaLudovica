@@ -38,9 +38,6 @@ def validar_filtros(args, exportar=False):
     - JSON (exportar=False): `fecha` (por defecto hoy) y `page` (por defecto 1).
     - CSV (exportar=True): rango fecha_desde / fecha_hasta obligatorio, sin paginación.
     - En ambos: dni, nombre, sector_id y tipo_comida opcionales y combinables.
-
-    Returns:
-        Tupla (filtros, errores).
     """
     filtros = {}
     errores = {}

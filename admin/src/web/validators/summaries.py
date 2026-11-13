@@ -5,11 +5,12 @@ from src.core.models.DetallePedido import CondicionEnum
 from src.web.validators.authorized_meals import validar_rango
 from src.web.validators.deliveries import entero_positivo, filtros_comunes
 
-AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu"]
+AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu", "condicion"]
 MAX_DIAS_RANGO = 366
 
+CONDICIONES = ["regular", "excepcion", "todas"]
 
-def validar_filtros_resumen(args):
+def validar_filtros_resumen(args, exportar=False):
     """
     Valida los filtros comunes de los resúmenes de pedidos, autorizaciones y entregas.
 
@@ -42,16 +43,16 @@ def validar_filtros_resumen(args):
             filtros["tipo_menu_id"] = valor
         else:
             errores["tipo_menu_id"] = "El tipo de menú debe ser un número entero positivo."
-    #VALORES INVALIDOS QUE NO SEAN CSV O JSON
+
     condicion = (args.get("condicion") or "").strip().lower() 
     if condicion:
-        if condicion in CONDICIONES:
-            filtros["condicion"] = CondicionEnum(condicion)
-        else:
+        if condicion not in CONDICIONES:
             errores["condicion"] = (
                 f"Condición inválida. Valores permitidos: {', '.join(CONDICIONES)}."
             )
-
+        elif condicion != "todas":  # "todas" = sin filtro
+            filtros["condicion"] = CondicionEnum(condicion)
+    
     agrupar_por = (args.get("agrupar_por") or "dia").strip().lower()
     if agrupar_por in AGRUPAMIENTOS:
         filtros["agrupar_por"] = agrupar_por

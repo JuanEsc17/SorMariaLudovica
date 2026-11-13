@@ -49,6 +49,7 @@ def _csv_resumen(nombre, metricas, grupos, totales, filtros):
         filas.append([etiqueta] + valores(grupo))
     filas.append(["Total regular"] + valores(totales["regular"]))
     filas.append(["Total excepción"] + valores(totales["excepcion"]))
+    filas.append(["Total residentes"] + valores(totales["residentes"]))
     filas.append(["Total general"] + valores(totales["total"]))
 
     archivo = f"resumen_{nombre}_{filtros['fecha_desde']}_{filtros['fecha_hasta']}.csv"
@@ -108,13 +109,13 @@ def resumen_pedidos():
         "filtros": _filtros_respuesta(filtros),
         "total_pedidas": sum(grupo["pedidas"] for grupo in grupos),
         "grupos": [{"grupo": grupo["grupo"], "pedidas": grupo["pedidas"]} for grupo in grupos],
+        "totales_por_condicion": totales,
     }), 200
 
 
 @bp.route("/authorizations", methods=["GET"])
 @api_permiso_requerido("summary_authorization")
 def resumen_autorizaciones():
-    # para el endpoint GET /api/summaries/authorizations
     """
     GET /api/summaries/authorizations - Totales pedidos vs. autorizados.
 
@@ -143,7 +144,7 @@ def resumen_autorizaciones():
     total_pedidas = sum(grupo["pedidas"] for grupo in grupos)
     total_autorizadas = sum(grupo["autorizadas"] for grupo in grupos)
     if exportar:
-        return _csv_resumen("pedidos", ["pedidas"], grupos, totales, filtros)
+        return _csv_resumen("autorizaciones", ["pedidas", "autorizadas"], grupos, totales, filtros)
 
     return jsonify({
         "filtros": _filtros_respuesta(filtros),
@@ -159,6 +160,7 @@ def resumen_autorizaciones():
             }
             for grupo in grupos
         ],
+        "totales_por_condicion": totales,
     }), 200
 
 
@@ -211,5 +213,6 @@ def resumen_entregas():
             }
             for grupo in grupos
         ],
+        "totales_por_condicion": totales,
     }), 200
  

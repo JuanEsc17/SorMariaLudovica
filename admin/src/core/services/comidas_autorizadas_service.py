@@ -136,30 +136,64 @@ def resumir(filas):
         "total_pendientes": total - entregadas,
     }
 
+def estados_vacios():
+    """Las 4 comidas arrancan como no autorizadas."""
+    return {tipo.value: "no_autorizada" for tipo in TipoComidaEnum}
+
+
 def agrupar_por_persona(filas):
     """
-    Agrupa las comidas autorizadas por persona y por día.
+    Convierte la lista de comidas en una lista de personas con el estado de cada comida.
 
-    Cada comida del día queda con su estado:
-        - "entregada": autorizada y ya retirada.
-        - "pendiente": autorizada y todavía no retirada.
+    Una persona aparece una vez por día. Cada comida queda como:
+        - "entregada": autorizada y ya retirada (tiene entrega).
+        - "pendiente": autorizada pero todavía no retirada.
         - "no_autorizada": no tiene autorización ese día.
 
+    Args:
+        filas: lista de tuplas (DetallePedido, entrega_id o None), ya ordenadas.
+
     Returns:
-        Lista de diccionarios {"persona", "fecha", "estados", "comidas"},
-        en el mismo orden en que vienen las filas. con paginacion.
+        Lista de diccionarios {persona, fecha, sector, tipo_menu, comidas}.
     """
-    resumen = {}
+    personas = {}
     for detalle, entrega_id in filas:
         clave = (detalle.personal_id, detalle.fecha)
-        if clave not in resumen:
-            resumen[clave] = {
+        if clave not in personas:
+            personas[clave] = {
                 "persona": serializar_persona(detalle.personal),
                 "fecha": detalle.fecha.isoformat(),
-                "estados": {tipo.value: "no_autorizada" for tipo in TipoComidaEnum},
-                "comidas": [],
+                "sectores": [],
+                "tipos_menu": [],
+                "comidas": estados_vacios(),
             }
+        item = personas[clave]
         estado = "entregada" if entrega_id is not None else "pendiente"
-        resumen[clave]["estados"][detalle.tipo_comida.value] = estado
-        resumen[clave]["comidas"].append(serializar_comida(detalle, entrega_id))
-    return list(resumen.values())
+        item["comidas"][detalle.tipo_comida.value] = estado
+        if detalle.sector.nombre not in item["sectores"]:
+            item["sectores"].append(detalle.sector.nombre)
+        if detalle.tipo_menu.nombre not in item["tipos_menu"]:
+            item["tipos_menu"].append(detalle.tipo_menu.nombre)
+
+    return [
+        {
+            "persona": item["persona"],
+            "fecha": item["fecha"],
+            "sector": ", ".join(item["sectores"]),
+            "tipo_menu": ", ".join(item["tipos_menu"]),
+            "comidas": item["comidas"],
+        }
+        for item in personas.values()
+    ]
+
+def paginar(items, page, per_page):
+    """
+    Devuelve la página pedida de una lista ya armada.
+
+    Returns:
+        Tupla (items de la página, total, cantidad de páginas).
+    """
+    total = len(items)
+    pages = (total + per_page - 1) // per_page if total else 1
+    inicio = (page - 1) * per_page
+    return items[inicio:inicio + per_page], total, pages

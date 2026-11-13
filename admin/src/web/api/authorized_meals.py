@@ -1,10 +1,15 @@
 """Endpoints de la API para consultar comidas autorizadas."""
 from flask import Blueprint, current_app, g, jsonify, request
 
+from src.core.models.DetallePedido import TipoComidaEnum
 from src.core.services import comidas_autorizadas_service as service
+from src.core.services.ajuste_service import AjusteService
 from src.web.handlers import errors
-from src.web.decorators.auth import api_permiso_requerido
-from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
+from src.web.decorators.auth import SERVICIO_ALIMENTACION, api_permiso_requerido
+from src.web.helpers.csv_export import respuesta_csv
+from src.web.validators.authorized_meals import (validar_fecha_persona, validar_filtros,
+                                                 validar_formato)
+
 
 bp = Blueprint("authorized_meals", __name__)
 ENCABEZADOS_CSV = ["Fecha", "Apellido y nombre", "DNI", "Sector",
