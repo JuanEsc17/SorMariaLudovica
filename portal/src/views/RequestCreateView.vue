@@ -1,41 +1,166 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { apiClient } from '@/services/apiClient'
+import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
+
+const authStore = useAuthStore()
+const configStore = useConfigStore()
+
+// --- ESTADOS DE CARGA Y CONTROL ---
+const loading = ref(true)
+const loadingError = ref(null)
 
 // --- ESTADOS DE LA VISTA ---
-const periodicity = ref('daily')
-const selectedDate = ref(new Date().toISOString().split('T')[0])
-const cutoffTime = ref('18:00')
+const periodicity = ref('diaria')
+const selectedDate = ref('')
+const minDate = ref('')
 
-// Cupos asignados al sector
+// Sector y horario de corte calculados desde los stores
+const sectorName = computed(() => authStore.userSector || authStore.user?.sector || 'Quirófano')
+const cutoffTime = computed(() => configStore.horarioCorte || '18:00')
+
+// Cupos asignados al sector (se cargan desde GET /api/quotas)
 const sectorQuotas = ref({
-  desayuno: 10,
-  almuerzo: 15,
-  merienda: 10,
-  cena: 8
+  desayuno: 0,
+  almuerzo: 0,
+  merienda: 0,
+  cena: 0,
 })
 
 // Listado de personal del sector y residentes agregados
-const personnelList = ref([
-  { id: 1, dni: '35123456', nombre: 'Gonzalo', apellido: 'Pérez', tipo: 'Fijo', menu: 'General', meals: { desayuno: true, almuerzo: true, merienda: false, cena: false } },
-  { id: 2, dni: '38987654', nombre: 'Mariana', apellido: 'Gómez', tipo: 'Celíaco', menu: 'Celíaco', meals: { desayuno: true, almuerzo: true, merienda: true, cena: false } },
-  { id: 3, dni: '40111222', nombre: 'Lucas', apellido: 'Fernández', tipo: 'Fijo', menu: 'Vegetariano', meals: { desayuno: true, almuerzo: true, merienda: false, cena: true } },
-  { id: 4, dni: '41555666', nombre: 'Sofía', apellido: 'Martínez', tipo: 'Residente', menu: 'General', meals: { desayuno: false, almuerzo: true, merienda: true, cena: false } },
-  { id: 5, dni: '43888999', nombre: 'Martín', apellido: 'Díaz', tipo: 'Residente', menu: 'Celíaco', meals: { desayuno: false, almuerzo: false, merienda: false, cena: true } }
-])
+const personnelList = ref([])
 
-const residentSearchQuery = ref('')
+// Buscador de personal / residentes
+const searchQuery = ref('')
+
+/**
+ * Calcula la fecha mínima seleccionable según el horario de corte del sistema.
+ * Regla (Págs. 55-56):
+ * - Los pedidos de una fecha solo pueden cargarse hasta el horario de corte del DÍA ANTERIOR.
+ * - Si la hora actual es previa al corte de hoy, se puede pedir a partir de mañana (hoy + 1).
+ * - Si la hora actual ya superó o igualó el corte de hoy, el pedido de mañana ya venció,
+ *   por lo que la fecha mínima habilitada pasa a ser pasado mañana (hoy + 2).
+ */
+function calculateMinDate(cutoffTimeString) {
+  const now = new Date()
+  const [cHours, cMinutes] = (cutoffTimeString || '18:00').split(':').map(Number)
+
+  const cutoffToday = new Date()
+  cutoffToday.setHours(cHours || 18, cMinutes || 0, 0, 0)
+
+  const targetDate = new Date()
+  if (now < cutoffToday) {
+    targetDate.setDate(targetDate.getDate() + 1)
+  } else {
+    targetDate.setDate(targetDate.getDate() + 2)
+  }
+
+  return targetDate.toISOString().split('T')[0]
+}
+
+/**
+ * Carga inicial de datos al entrar a la pantalla:
+ * 1. Verifica y actualiza datos de usuario y sector (`/api/auth/me`).
+ * 2. Carga la configuración del sistema y horario de corte (`/api/configuration/`).
+ * 3. Consulta los cupos asignados al sector (`/api/quotas`).
+ * 4. Consulta el personal asignado al sector (`/api/sectors/{sector_id}/personnel`).
+ */
+async function loadInitialData() {
+  loading.value = true
+  loadingError.value = null
+
+  try {
+    // 1. Asegurar datos completos y actualizados del usuario y su sector
+    if (!authStore.user?.sector || !authStore.user?.sector_id) {
+      await authStore.fetchMe()
+    }
+
+    const sectorId = authStore.user?.sector_id
+    if (!sectorId) {
+      throw new Error('El usuario autenticado no tiene un sector asignado en el sistema.')
+    }
+
+    // 2. Obtener configuración general y horario de corte
+    await configStore.fetchConfig()
+    minDate.value = calculateMinDate(configStore.horarioCorte)
+    if (!selectedDate.value || selectedDate.value < minDate.value) {
+      selectedDate.value = minDate.value
+    }
+
+    // 3. Ejecutar peticiones en paralelo: cupos del sector y personal del sector
+    const [quotasData, personnelData] = await Promise.all([
+      apiClient.get('/quotas'),
+      apiClient.get(`/sectors/${sectorId}/personnel`),
+    ])
+
+    // Mapear cupos obtenidos
+    const mappedQuotas = { desayuno: 0, almuerzo: 0, merienda: 0, cena: 0 }
+    if (Array.isArray(quotasData)) {
+      quotasData.forEach((q) => {
+        const mealKey = (q.tipo_comida || '').toLowerCase()
+        if (mealKey in mappedQuotas) {
+          mappedQuotas[mealKey] = Number(q.cantidad) || 0
+        }
+      })
+    }
+    sectorQuotas.value = mappedQuotas
+
+    // Mapear personal del sector
+    if (Array.isArray(personnelData)) {
+      personnelList.value = personnelData.map((person) => ({
+        id: person.id,
+        dni: person.dni,
+        nombre: person.nombre,
+        apellido: person.apellido,
+        tipo: person.tipo_personal || 'Personal Fijo',
+        menu: person.tipo_menu || 'General',
+        meals: {
+          desayuno: false,
+          almuerzo: false,
+          merienda: false,
+          cena: false,
+        },
+      }))
+    }
+  } catch (err) {
+    console.error('Error al cargar datos iniciales de pedidos:', err)
+    loadingError.value = err.message || 'Error al comunicarse con el servidor.'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  loadInitialData()
+})
 
 // --- CÁLCULOS EN TIEMPO REAL ---
 const totalsByMeal = computed(() => {
   const totals = { desayuno: 0, almuerzo: 0, merienda: 0, cena: 0 }
-  personnelList.value.forEach(person => {
-    Object.keys(person.meals).forEach(meal => {
+  personnelList.value.forEach((person) => {
+    Object.keys(person.meals).forEach((meal) => {
       if (person.meals[meal]) totals[meal]++
     })
   })
   return totals
 })
 
+// Lista filtrada por el buscador
+const filteredPersonnel = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return personnelList.value
+
+  return personnelList.value.filter((p) => {
+    const full = `${p.nombre} ${p.apellido} ${p.dni}`.toLowerCase()
+    return full.includes(q)
+  })
+})
+
+/**
+ * Determina si una solicitud queda como REGULAR o EXCEPCIÓN según el cupo
+ * y el orden de incorporación en la lista.
+ */
 function getItemStatus(personIndex, mealKey) {
   if (!personnelList.value[personIndex].meals[mealKey]) return null
 
@@ -50,166 +175,965 @@ function getItemStatus(personIndex, mealKey) {
   return countBefore < quotaLimit ? 'REGULAR' : 'EXCEPCIÓN'
 }
 
-function toggleAllMeal(mealKey, value) {
-  personnelList.value.forEach(p => { p.meals[mealKey] = value })
+// Acción masiva por columna: alternar comida para todas las personas
+function toggleColumnMeal(mealKey) {
+  const allChecked = personnelList.value.every((p) => p.meals[mealKey])
+  const targetValue = !allChecked
+  personnelList.value.forEach((p) => {
+    p.meals[mealKey] = targetValue
+  })
 }
 
+// Acción masiva por fila: marcar/desmarcar todas las comidas de una persona
+function togglePersonAllMeals(person) {
+  const allSelected = Object.values(person.meals).every(Boolean)
+  const targetValue = !allSelected
+  Object.keys(person.meals).forEach((meal) => {
+    person.meals[meal] = targetValue
+  })
+}
+
+// Envío placeholder (se conectará al paso de POST)
 function submitRequest() {
   console.log('Enviando pedido a la API...', {
     periodicity: periodicity.value,
     date: selectedDate.value,
-    personnel: personnelList.value
+    personnel: personnelList.value,
   })
-  alert('¡Estructura de pedido lista para conectar con la API!')
 }
 </script>
 
 <template>
-  <div class="w-full min-h-screen pb-16 px-4 sm:px-8 lg:px-12 pt-6 space-y-8 text-gray-100">
-    
-    <!-- ENCABEZADO PRINCIPAL -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between bg-zinc-900/90 p-6 sm:p-8 rounded-3xl shadow-xl border border-zinc-800/80 gap-6 backdrop-blur-md">
-      <div class="space-y-1">
-        <h1 class="text-3xl font-extrabold tracking-tight text-white">Carga de Pedido de Comidas</h1>
-        <p class="text-sm text-zinc-400">Gestión y control operativo del sector: <span class="font-semibold text-emerald-400">Sector Asignado (Jefe de Servicio)</span></p>
+  <div class="request-page">
+    <!-- ENCABEZADO DE LA VISTA -->
+    <header class="page-header">
+      <div class="header-titles">
+        <div class="title-row">
+          <h1>Carga de Pedido de Comidas</h1>
+          <span class="sector-pill">{{ sectorName }}</span>
+        </div>
+        <p class="subtitle">
+          Declaración y gestión nominada de viandas para el personal de su sector
+        </p>
       </div>
-      <div class="bg-amber-950/50 border border-amber-700/50 text-amber-300 text-xs px-4 py-3 rounded-2xl flex items-center gap-3 shadow-inner">
-        <svg class="w-5 h-5 text-amber-400 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-          <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
-        </svg>
-        <span>Horario límite de carga (Corte): <strong class="font-bold text-amber-200 text-sm">{{ cutoffTime }} hs</strong></span>
+
+      <!-- AVISO DE HORARIO DE CORTE -->
+      <div class="cutoff-badge">
+        <span class="cutoff-icon">⏱️</span>
+        <div class="cutoff-text">
+          <span class="cutoff-label">Horario límite de carga (día anterior):</span>
+          <strong class="cutoff-time">{{ cutoffTime }} hs</strong>
+        </div>
       </div>
+    </header>
+
+    <!-- ESTADO DE CARGA -->
+    <div v-if="loading" class="state-card">
+      <div class="spinner"></div>
+      <p>Cargando cupos y personal del sector...</p>
     </div>
 
-    <!-- SELECCIÓN DE PERIODICIDAD Y FECHA -->
-    <div class="bg-zinc-900/90 p-6 sm:p-8 rounded-3xl shadow-xl border border-zinc-800/80 grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
-      <div class="space-y-2">
-        <label class="block text-xs font-bold text-zinc-400 uppercase tracking-wider">Periodicidad del Pedido</label>
-        <select v-model="periodicity" class="w-full bg-zinc-800/90 border border-zinc-700 rounded-2xl text-sm text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-3 px-4 transition-all shadow-inner">
-          <option value="daily">Diaria (1 día)</option>
-          <option value="weekly">Semanal (7 días)</option>
-          <option value="monthly">Mensual (Mes completo)</option>
-        </select>
-      </div>
-      <div class="space-y-2">
-        <label class="block text-xs font-bold text-zinc-400 uppercase tracking-wider">Fecha de Inicio</label>
-        <input type="date" v-model="selectedDate" class="w-full bg-zinc-800/90 border border-zinc-700 rounded-2xl text-sm text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-3 px-4 transition-all shadow-inner" />
-      </div>
-      <div>
-        <button class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-3 px-6 rounded-2xl transition-all shadow-lg shadow-emerald-900/30">
-          Cargar plantilla previa
-        </button>
-      </div>
-    </div>
-
-    <!-- TARJETAS DE INDICADORES DE CUPOS -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-6">
-      <div v-for="(limit, meal) in sectorQuotas" :key="meal" class="bg-zinc-900/90 p-6 rounded-3xl border border-zinc-800/80 shadow-xl flex flex-col justify-between space-y-4">
+    <!-- ESTADO DE ERROR CON BOTÓN DE REINTENTO -->
+    <div v-else-if="loadingError" class="alert-error-card">
+      <div class="alert-info">
+        <span class="alert-icon">⚠️</span>
         <div>
-          <span class="text-xs font-bold uppercase tracking-widest text-zinc-400 block">{{ meal }}</span>
-          <div class="flex items-baseline justify-between mt-2">
-            <span class="text-3xl font-black text-white">{{ totalsByMeal[meal] }}</span>
-            <span class="text-xs text-zinc-400 font-medium">Cupo máx: <strong class="text-zinc-200">{{ limit }}</strong></span>
+          <h3>No se pudieron cargar los datos del sector</h3>
+          <p>{{ loadingError }}</p>
+        </div>
+      </div>
+      <button class="btn-retry" @click="loadInitialData">Reintentar</button>
+    </div>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <template v-else>
+      <!-- PARÁMETROS DEL PEDIDO (PERIODICIDAD Y FECHA) -->
+      <section class="card params-card">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="periodicitySelect">Periodicidad del Pedido</label>
+            <select id="periodicitySelect" v-model="periodicity" class="form-control">
+              <option value="diaria">Diaria (1 día)</option>
+              <option value="semanal">Semanal (7 días)</option>
+              <option value="mensual">Mensual (Mes completo)</option>
+            </select>
+            <small class="help-text">Define el alcance temporal de las viandas solicitadas</small>
+          </div>
+
+          <div class="form-group">
+            <label for="dateInput">Fecha de Inicio</label>
+            <input
+              id="dateInput"
+              type="date"
+              v-model="selectedDate"
+              :min="minDate"
+              class="form-control"
+            />
+            <small class="help-text">Fecha mínima permitida: {{ minDate }}</small>
+          </div>
+
+          <div class="form-group form-actions-col">
+            <button class="btn-secondary w-full" type="button">
+              📋 Cargar plantilla previa
+            </button>
+            <small class="help-text">Precarga las asignaciones del último pedido confirmado</small>
           </div>
         </div>
-        <div class="w-full bg-zinc-800 rounded-full h-2.5 overflow-hidden p-0.5">
-          <div 
-            class="h-full rounded-full transition-all duration-500"
-            :class="totalsByMeal[meal] > limit ? 'bg-amber-500 shadow-amber-500/50' : 'bg-emerald-500 shadow-emerald-500/50'"
-            :style="{ width: Math.min((totalsByMeal[meal] / limit) * 100, 100) + '%' }"
-          ></div>
-        </div>
-      </div>
-    </div>
+      </section>
 
-    <!-- TABLA PRINCIPAL DE SELECCIÓN DE COMIDAS -->
-    <div class="bg-zinc-900/90 rounded-3xl shadow-xl border border-zinc-800/80 overflow-hidden">
-      
-      <!-- Barra superior de búsqueda y acciones -->
-      <div class="p-6 border-b border-zinc-800 bg-zinc-900/50 flex flex-col sm:flex-row gap-4 justify-between items-center">
-        <h2 class="text-lg font-bold text-white tracking-wide">Personal Incluido en el Pedido</h2>
-        <div class="flex gap-3 w-full sm:w-auto">
-          <input 
-            type="text" 
-            v-model="residentSearchQuery" 
-            placeholder="Buscar por DNI o Nombre..."
-            class="text-xs bg-zinc-800 border border-zinc-700 text-white placeholder-zinc-400 rounded-2xl px-4 py-3 w-full sm:w-80 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all shadow-inner"
-          />
-          <button class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-xs px-5 py-3 rounded-2xl font-semibold whitespace-nowrap transition-all shadow-md">
-            + Agregar Residente
+      <!-- TARJETAS DE INDICADORES DE CUPOS (KPIS) -->
+      <section class="quotas-section">
+        <div class="quotas-grid">
+          <div
+            v-for="(limit, meal) in sectorQuotas"
+            :key="meal"
+            class="quota-card"
+            :class="{ 'quota-exceeded': totalsByMeal[meal] > limit && limit > 0 }"
+          >
+            <div class="quota-header">
+              <span class="meal-name">{{ meal }}</span>
+              <span class="quota-badge">Máx: {{ limit }}</span>
+            </div>
+
+            <div class="quota-body">
+              <span class="quota-count">{{ totalsByMeal[meal] }}</span>
+              <span class="quota-label">solicitadas</span>
+            </div>
+
+            <!-- BARRA DE PROGRESO DE CUPO -->
+            <div class="progress-bar-bg">
+              <div
+                class="progress-bar-fill"
+                :class="{ 'fill-warning': totalsByMeal[meal] > limit }"
+                :style="{
+                  width: limit > 0 ? Math.min((totalsByMeal[meal] / limit) * 100, 100) + '%' : '0%',
+                }"
+              ></div>
+            </div>
+
+            <div class="quota-footer">
+              <span v-if="totalsByMeal[meal] <= limit" class="status-text text-success">
+                Dentro del cupo
+              </span>
+              <span v-else class="status-text text-warning">
+                {{ totalsByMeal[meal] - limit }} por excepción
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABLA PRINCIPAL DE PERSONAL Y COMENSALES -->
+      <section class="card table-card">
+        <!-- BARRA SUPERIOR DE LA TABLA -->
+        <div class="table-toolbar">
+          <div class="toolbar-info">
+            <h2>Personal Incluido en el Pedido</h2>
+            <span class="text-muted">
+              {{ personnelList.length }} comensales activos registrados
+            </span>
+          </div>
+
+          <div class="toolbar-actions">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input
+                type="text"
+                v-model="searchQuery"
+                placeholder="Buscar por DNI o nombre..."
+                class="search-input"
+              />
+            </div>
+            <button class="btn-secondary btn-resident" type="button">
+              + Agregar Residente
+            </button>
+          </div>
+        </div>
+
+        <!-- ESTADO VACÍO -->
+        <div v-if="personnelList.length === 0" class="empty-state">
+          <p class="empty-title">No hay personal activo en este sector.</p>
+          <p class="empty-desc">Podés incorporar residentes mediante el botón superior.</p>
+        </div>
+
+        <!-- TABLA -->
+        <div v-else class="table-wrapper">
+          <table class="personnel-table">
+            <thead>
+              <tr>
+                <th class="th-person">Persona / DNI</th>
+                <th class="th-tipo">Tipo</th>
+                <th class="th-menu">Menú</th>
+                <th class="th-action text-center">Rápido</th>
+                <th
+                  v-for="meal in ['desayuno', 'almuerzo', 'merienda', 'cena']"
+                  :key="meal"
+                  class="th-meal text-center"
+                >
+                  <div class="th-meal-content">
+                    <span class="meal-title">{{ meal }}</span>
+                    <button
+                      type="button"
+                      class="btn-toggle-col"
+                      @click="toggleColumnMeal(meal)"
+                      title="Marcar o desmarcar todos"
+                    >
+                      Todos
+                    </button>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(person, idx) in filteredPersonnel"
+                :key="person.id"
+                class="table-row"
+              >
+                <!-- Nombre y DNI -->
+                <td class="td-person">
+                  <div class="person-name">{{ person.apellido }}, {{ person.nombre }}</div>
+                  <div class="person-dni">DNI: {{ person.dni }}</div>
+                </td>
+
+                <!-- Tipo de Personal -->
+                <td class="td-tipo">
+                  <span
+                    class="badge-pill"
+                    :class="person.tipo === 'Residente' ? 'badge-residente' : 'badge-fijo'"
+                  >
+                    {{ person.tipo }}
+                  </span>
+                </td>
+
+                <!-- Tipo de Menú Predeterminado -->
+                <td class="td-menu">
+                  <span class="badge-pill badge-menu">
+                    {{ person.menu }}
+                  </span>
+                </td>
+
+                <!-- Acción rápida por persona -->
+                <td class="td-action text-center">
+                  <button
+                    type="button"
+                    class="btn-toggle-row"
+                    @click="togglePersonAllMeals(person)"
+                    title="Alternar todas las comidas para esta persona"
+                  >
+                    Alternar
+                  </button>
+                </td>
+
+                <!-- Columnas de Comidas -->
+                <td
+                  v-for="meal in ['desayuno', 'almuerzo', 'merienda', 'cena']"
+                  :key="meal"
+                  class="td-meal text-center"
+                >
+                  <div class="meal-cell">
+                    <label class="checkbox-container">
+                      <input
+                        type="checkbox"
+                        v-model="person.meals[meal]"
+                        class="meal-checkbox"
+                      />
+                    </label>
+
+                    <span
+                      v-if="person.meals[meal]"
+                      class="condition-pill"
+                      :class="
+                        getItemStatus(idx, meal) === 'EXCEPCIÓN'
+                          ? 'cond-excepcion'
+                          : 'cond-regular'
+                      "
+                    >
+                      {{ getItemStatus(idx, meal) }}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- FOOTER DE ACCIONES -->
+        <div class="table-footer">
+          <button type="button" class="btn-cancel">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            :disabled="personnelList.length === 0"
+            @click="submitRequest"
+          >
+            Confirmar y Guardar Pedido
           </button>
         </div>
-      </div>
-
-      <!-- Tabla Estilizada y Espaciosa -->
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-zinc-800/50 text-zinc-400 text-xs font-bold uppercase tracking-wider border-b border-zinc-800">
-              <th class="py-5 px-6">Persona / DNI</th>
-              <th class="py-5 px-4">Tipo</th>
-              <th class="py-5 px-4">Menú</th>
-              <th class="py-5 px-6 text-center" v-for="meal in ['desayuno', 'almuerzo', 'merienda', 'cena']" :key="meal">
-                <div class="flex flex-col items-center justify-center gap-1.5">
-                  <span class="text-zinc-200 tracking-wider font-extrabold">{{ meal.toUpperCase() }}</span>
-                  <button @click="toggleAllMeal(meal, true)" class="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold transition-colors bg-emerald-950/60 px-2.5 py-0.5 rounded-lg border border-emerald-800/60">
-                    Marcar todos
-                  </button>
-                </div>
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-zinc-800/60 text-sm">
-            <tr v-for="(person, idx) in personnelList" :key="person.id" class="hover:bg-zinc-800/30 transition-colors">
-              <td class="py-5 px-6">
-                <div class="font-bold text-white text-base">{{ person.apellido }}, {{ person.nombre }}</div>
-                <div class="text-xs text-zinc-400 mt-0.5">DNI: {{ person.dni }}</div>
-              </td>
-              <td class="py-5 px-4">
-                <span :class="person.tipo === 'Residente' ? 'bg-purple-950/70 text-purple-300 border-purple-800/80' : 'bg-zinc-800 text-zinc-300 border-zinc-700'" class="text-xs font-semibold px-3 py-1 rounded-xl border inline-block shadow-xs">
-                  {{ person.tipo }}
-                </span>
-              </td>
-              <td class="py-5 px-4">
-                <span class="text-xs bg-zinc-800/80 text-zinc-200 px-3 py-1 rounded-xl border border-zinc-700 font-medium inline-block shadow-xs">
-                  {{ person.menu }}
-                </span>
-              </td>
-
-              <!-- Checkbox moderno y centrado -->
-              <td v-for="meal in ['desayuno', 'almuerzo', 'merienda', 'cena']" :key="meal" class="py-5 px-6 text-center">
-                <div class="flex flex-col items-center justify-center gap-2">
-                  <label class="relative flex items-center justify-center cursor-pointer p-2">
-                    <input 
-                      type="checkbox" 
-                      v-model="person.meals[meal]"
-                      class="w-5 h-5 accent-emerald-500 rounded-lg cursor-pointer bg-zinc-800 border-zinc-700"
-                    />
-                  </label>
-                  <span 
-                    v-if="person.meals[meal]" 
-                    :class="getItemStatus(idx, meal) === 'EXCEPCIÓN' ? 'bg-amber-950/80 text-amber-300 border-amber-700/80' : 'bg-emerald-950/80 text-emerald-300 border-emerald-700/80'"
-                    class="text-[10px] font-black px-2 py-0.5 rounded-lg border tracking-wider shadow-sm"
-                  >
-                    {{ getItemStatus(idx, meal) }}
-                  </span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- FOOTER DE CONFIRMACIÓN ESPACIADO -->
-      <div class="p-6 sm:p-8 bg-zinc-900/80 border-t border-zinc-800 flex flex-col sm:flex-row justify-end gap-4 items-center">
-        <button class="w-full sm:w-auto px-6 py-3 border border-zinc-700 rounded-2xl text-sm font-semibold text-zinc-300 hover:bg-zinc-800 transition-colors bg-zinc-800/60 shadow-md">
-          Cancelar
-        </button>
-        <button @click="submitRequest" class="w-full sm:w-auto px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-2xl shadow-xl shadow-emerald-900/40 transition-all">
-          Confirmar y Guardar Pedido
-        </button>
-      </div>
-
-    </div>
+      </section>
+    </template>
   </div>
 </template>
+
+<style scoped>
+/* ============================================================
+   ESTILOS INSTITUCIONALES LIMPIOS · SISTEMA DE ALIMENTACIÓN
+   Alineados con AppLayout.vue y ReportsView.vue
+   ============================================================ */
+
+.request-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  color: #1e2d29;
+  font-family: 'Figtree', system-ui, -apple-system, sans-serif;
+}
+
+/* --- 1. ENCABEZADO --- */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.title-row h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: #14463f;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.sector-pill {
+  background-color: #e3f1ec;
+  color: #14463f;
+  font-size: 0.775rem;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid #c2e2d6;
+}
+
+.subtitle {
+  color: #64748b;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+/* Badge de Horario de corte */
+.cutoff-badge {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 0.65rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.cutoff-icon {
+  font-size: 1.25rem;
+}
+
+.cutoff-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.cutoff-label {
+  font-size: 0.75rem;
+  color: #92400e;
+  font-weight: 500;
+}
+
+.cutoff-time {
+  font-size: 0.925rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+/* --- 2. TARJETAS BASE --- */
+.card {
+  background: #ffffff;
+  border: 1px solid #dde7e3;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+/* --- 3. PARÁMETROS DEL PEDIDO --- */
+.params-card {
+  padding: 1.25rem 1.5rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1.25rem;
+  align-items: end;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.form-group label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.form-control {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  color: #1e2d29;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  outline: none;
+  transition: all 0.2s;
+  box-sizing: border-box;
+}
+
+.form-control:focus {
+  border-color: #14463f;
+  box-shadow: 0 0 0 3px rgba(20, 70, 63, 0.12);
+}
+
+.help-text {
+  font-size: 0.725rem;
+  color: #64748b;
+}
+
+.form-actions-col {
+  justify-content: flex-end;
+}
+
+/* --- 4. INDICADORES DE CUPOS (KPIS) --- */
+.quotas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.quota-card {
+  background: #ffffff;
+  border: 1px solid #dde7e3;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-top: 4px solid #14463f;
+  transition: transform 0.15s ease;
+}
+
+.quota-card.quota-exceeded {
+  border-top-color: #f59e0b;
+}
+
+.quota-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.meal-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.quota-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+}
+
+.quota-body {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.quota-count {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1;
+}
+
+.quota-label {
+  font-size: 0.8rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.progress-bar-bg {
+  width: 100%;
+  height: 6px;
+  background-color: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background-color: #10b981;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.progress-bar-fill.fill-warning {
+  background-color: #f59e0b;
+}
+
+.quota-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.status-text {
+  font-size: 0.725rem;
+  font-weight: 600;
+}
+
+.text-success {
+  color: #166534;
+}
+
+.text-warning {
+  color: #b45309;
+}
+
+/* --- 5. TABLA Y TOOLBAR --- */
+.table-card {
+  overflow: hidden;
+}
+
+.table-toolbar {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.toolbar-info h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #14463f;
+  margin: 0;
+}
+
+.toolbar-info .text-muted {
+  font-size: 0.775rem;
+  color: #64748b;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+}
+
+.search-icon {
+  font-size: 0.85rem;
+}
+
+.search-input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.825rem;
+  color: #1e2d29;
+  width: 190px;
+}
+
+.btn-resident {
+  padding: 0.5rem 0.9rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Estructura de la Tabla */
+.table-wrapper {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.personnel-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.personnel-table th {
+  background-color: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.personnel-table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.table-row:hover {
+  background-color: #f8fafc;
+}
+
+/* Celdas específicas */
+.person-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.person-dni {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+}
+
+.badge-pill {
+  display: inline-block;
+  font-size: 0.725rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.badge-fijo {
+  background-color: #e3f1ec;
+  color: #14463f;
+  border: 1px solid #c2e2d6;
+}
+
+.badge-residente {
+  background-color: #f3e8ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
+}
+
+.badge-menu {
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+/* Contenido Header de Comidas */
+.th-meal-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.meal-title {
+  color: #1e2d29;
+  font-weight: 800;
+}
+
+.btn-toggle-col {
+  font-size: 0.675rem;
+  font-weight: 700;
+  color: #14463f;
+  background-color: #e8efec;
+  border: 1px solid #c8d8d2;
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-toggle-col:hover {
+  background-color: #14463f;
+  color: #ffffff;
+}
+
+.btn-toggle-row {
+  font-size: 0.725rem;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-toggle-row:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Celdas con Checkbox y Condición */
+.meal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 48px;
+}
+
+.checkbox-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.meal-checkbox {
+  width: 1.15rem;
+  height: 1.15rem;
+  cursor: pointer;
+  accent-color: #14463f;
+}
+
+.condition-pill {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
+.cond-regular {
+  background-color: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.cond-excepcion {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+/* --- 6. FOOTER DE ACCIONES --- */
+.table-footer {
+  padding: 1rem 1.5rem;
+  background-color: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+/* --- 7. BOTONES ESTILIZADOS --- */
+.btn-primary {
+  background-color: #14463f;
+  color: #ffffff;
+  padding: 0.65rem 1.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 2px 4px rgba(20, 70, 63, 0.18);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #0f3630;
+  box-shadow: 0 4px 8px rgba(20, 70, 63, 0.25);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #e8efec;
+  color: #14463f;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1px solid #c8d8d2;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary:hover {
+  background-color: #dce7e3;
+}
+
+.btn-cancel {
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cancel:hover {
+  background-color: #f1f5f9;
+  color: #1e293b;
+}
+
+/* --- 8. ESTADOS DE ESPERA Y VACÍO --- */
+.state-card {
+  background: #ffffff;
+  border: 1px solid #dde7e3;
+  border-radius: 12px;
+  padding: 3.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #e2e8f0;
+  border-top-color: #14463f;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.alert-error-card {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.alert-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.alert-icon {
+  font-size: 1.5rem;
+}
+
+.alert-info h3 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #991b1b;
+  margin: 0;
+}
+
+.alert-info p {
+  font-size: 0.8rem;
+  color: #b91c1c;
+  margin: 0.2rem 0 0;
+}
+
+.btn-retry {
+  background-color: #dc2626;
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.empty-state {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: #64748b;
+}
+
+.empty-title {
+  font-weight: 700;
+  color: #334155;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.empty-desc {
+  font-size: 0.825rem;
+  margin: 0.25rem 0 0;
+}
+
+/* Helpers */
+.text-center {
+  text-align: center;
+}
+
+.w-full {
+  width: 100%;
+}
+</style>

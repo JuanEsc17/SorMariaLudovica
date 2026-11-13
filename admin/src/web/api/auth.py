@@ -71,6 +71,7 @@ def api_login():
             "apellido": user.apellido,
             "email": user.email,
             "rol": user.rol.nombre if user.rol else None,
+            "sector": user.sector.nombre if user.sector else None,
             "sector_id": user.sector_id
         }
     }), 200
@@ -133,6 +134,7 @@ def api_login_google():
             "apellido": user.apellido,
             "email": user.email,
             "rol": user.rol.nombre if user.rol else None,
+            "sector": user.sector.nombre if user.sector else None,
             "sector_id": user.sector_id
         }
     }), 200
