@@ -1,8 +1,17 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from cachelib import FileSystemCache
 from datetime import timedelta
 
+_ADMIN_DIR = Path(__file__).resolve().parents[2]
+_ROOT_DIR = _ADMIN_DIR.parent
+
+load_dotenv(_ROOT_DIR / ".env")
+load_dotenv(_ADMIN_DIR / ".env")
+load_dotenv(_ADMIN_DIR / ".env.production")
+load_dotenv(Path.cwd() / ".env")
+load_dotenv(Path.cwd() / ".env.production")
 load_dotenv()
 
 class Config:
