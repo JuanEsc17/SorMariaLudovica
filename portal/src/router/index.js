@@ -41,7 +41,7 @@ const router = createRouter({
     {
       path: '/autorizaciones',
       name: 'autorizaciones',
-      component: HomeView,
+      component: () => import('../views/AuthorizationsView.vue'),
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
