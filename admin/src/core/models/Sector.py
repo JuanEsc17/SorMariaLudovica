@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional, List
 from sqlalchemy import func, String, Text, Boolean, DateTime
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 from src.core.database import BaseModel
 
 
@@ -36,30 +36,10 @@ class Sector(BaseModel):
             "fecha_modificacion": self.fecha_modificacion,
         }
 
-    # Compatibilidad
-    @property
-    def name(self) -> str:
-        return self.nombre
-
-    @name.setter
-    def name(self, value: str) -> None:
-        self.nombre = value
-
-    @property
-    def description(self) -> Optional[str]:
-        return self.descripcion
-
-    @description.setter
-    def description(self, value: Optional[str]) -> None:
-        self.descripcion = value
-
-    @property
-    def is_active(self) -> bool:
-        return self.activo
-
-    @is_active.setter
-    def is_active(self, value: bool) -> None:
-        self.activo = value
+    # Compatibilidad (queries y atributos)
+    name = synonym("nombre")
+    description = synonym("descripcion")
+    is_active = synonym("activo")
 
     def __repr__(self) -> str:
         return f"<Sector id={self.id} nombre={self.nombre!r} activo={self.activo}>"

@@ -25,12 +25,20 @@ const {
 // ==========================================
 // CONFIGURACIÓN DE FECHAS
 // ==========================================
-const hoy = new Date().toISOString().slice(0, 10)
+function aFechaISO(d) {
+  const anio = d.getFullYear()
+  const mes = String(d.getMonth() + 1).padStart(2, '0')
+  const dia = String(d.getDate()).padStart(2, '0')
+  return `${anio}-${mes}-${dia}`
+}
+
+const hoyDate = new Date()
+const hoy = aFechaISO(hoyDate)
 
 // Mañana
-const mananaDate = new Date()
-mananaDate.setDate(mananaDate.getDate() + 1)
-const manana = mananaDate.toISOString().slice(0, 10)
+const mananaDate = new Date(hoyDate)
+mananaDate.setDate(hoyDate.getDate() + 1)
+const manana = aFechaISO(mananaDate)
 
 const modoRango = ref(false) // false = día único, true = rango
 const fechaUnica = ref(manana)
@@ -82,25 +90,33 @@ function setFechaManana() {
 
 function setEstaSemana() {
   modoRango.value = true
-  const curr = new Date()
-  // Lunes de la semana actual
-  const first = curr.getDate() - curr.getDay() + 1
-  const lunes = new Date(curr.setDate(first))
-  const viernes = new Date(curr.setDate(first + 4))
+  const actual = new Date()
+  const dayOfWeek = actual.getDay() // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+  // Días que restan hasta el domingo de esta semana (0 si hoy es domingo)
+  const diasHastaDomingo = dayOfWeek === 0 ? 0 : 7 - dayOfWeek
 
-  fechaDesde.value = lunes.toISOString().slice(0, 10)
-  fechaHasta.value = viernes.toISOString().slice(0, 10)
+  const finSemana = new Date(actual)
+  finSemana.setDate(actual.getDate() + diasHastaDomingo)
+
+  // Desde el día actual (hoy) hasta el último día de esta semana (los que restan)
+  fechaDesde.value = aFechaISO(actual)
+  fechaHasta.value = aFechaISO(finSemana)
 }
 
 function setProximaSemana() {
   modoRango.value = true
-  const curr = new Date()
-  const first = curr.getDate() - curr.getDay() + 8
-  const proxLunes = new Date(curr.setDate(first))
-  const proxViernes = new Date(curr.setDate(first + 4))
+  const actual = new Date()
+  const dayOfWeek = actual.getDay()
+  // Próximo lunes
+  const diasHastaProxLunes = dayOfWeek === 0 ? 1 : 8 - dayOfWeek
+  const proxLunes = new Date(actual)
+  proxLunes.setDate(actual.getDate() + diasHastaProxLunes)
 
-  fechaDesde.value = proxLunes.toISOString().slice(0, 10)
-  fechaHasta.value = proxViernes.toISOString().slice(0, 10)
+  const proxDomingo = new Date(proxLunes)
+  proxDomingo.setDate(proxLunes.getDate() + 6)
+
+  fechaDesde.value = aFechaISO(proxLunes)
+  fechaHasta.value = aFechaISO(proxDomingo)
 }
 
 // ==========================================
