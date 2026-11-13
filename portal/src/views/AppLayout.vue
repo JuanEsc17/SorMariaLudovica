@@ -99,6 +99,11 @@ async function handleLogout() {
               <span>Autorizaciones</span>
             </router-link>
 
+            <router-link to="/alimentacion/cupos" class="nav-item" @click="cerrarMenu">
+              <span class="nav-icon">🏷️</span>
+              <span>Gestión de Cupos</span>
+            </router-link>
+
             <router-link to="/alimentacion/reportes" class="nav-item" @click="cerrarMenu">
               <span class="nav-icon">📊</span>
               <span>Reportes y Estadísticas</span>
