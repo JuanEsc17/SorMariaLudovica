@@ -35,7 +35,7 @@ const router = createRouter({
     {
       path: '/pedidos',
       name: 'pedidos',
-      component: HomeView,
+      component: () => import('../views/RequestCreateView.vue'),
       meta: { requiresAuth: true, roles: ['Jefe de Servicio'] },
     },
     {
