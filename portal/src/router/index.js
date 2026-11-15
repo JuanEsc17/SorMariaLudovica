@@ -65,8 +65,8 @@ const router = createRouter({
     {
       path: '/comedor',
       name: 'comedor',
-      component: HomeView,
-      meta: { requiresAuth: true, roles: ['Sector Comedor'] },
+      component: () => import('../views/KioskView.vue'),
+      meta: { requiresAuth: true, roles: ['Sector Comedor'], kiosk: true },
     },
     // LA RUTA COMODÍN SIEMPRE VA AL FINAL DE TODO
     {

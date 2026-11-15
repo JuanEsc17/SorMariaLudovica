@@ -7,7 +7,7 @@ const route = useRoute()
 
 // el layout con la barra superior y navegacion solo se muestra en rutas autenticads
 const requiereLayout = computed(() => {
-  return route.meta?.requiresAuth === true
+  return route.meta?.requiresAuth === true && !route.meta?.kiosk
 })
 </script>
 
