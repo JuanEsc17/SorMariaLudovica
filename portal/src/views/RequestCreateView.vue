@@ -31,16 +31,36 @@ const sectorQuotas = ref({
 // Listado de personal del sector y residentes agregados
 const personnelList = ref([])
 
-// Buscador de personal / residentes
+// Buscador de personal en la tabla principal
 const searchQuery = ref('')
+
+// Catálogos auxiliares para el modal
+const menuTypes = ref([])
+const personnelTypes = ref([])
+
+// --- MODAL DE INCORPORAR PERSONAL ---
+const showPersonnelModal = ref(false)
+const modalActiveTab = ref('residente') // 'residente' | 'fijo'
+
+// Estados de la solapa "Buscar Residente"
+const residentQuery = ref('')
+const searchingResidents = ref(false)
+const residentResults = ref([])
+const residentSuccessMsg = ref(null)
+
+// Estados de la solapa "Nuevo Personal Fijo"
+const newPersonForm = ref({
+  dni: '',
+  nombre: '',
+  apellido: '',
+  tipo_menu_id: '',
+})
+const creatingPerson = ref(false)
+const createPersonError = ref(null)
+const createPersonSuccess = ref(null)
 
 /**
  * Calcula la fecha mínima seleccionable según el horario de corte del sistema.
- * Regla (Págs. 55-56):
- * - Los pedidos de una fecha solo pueden cargarse hasta el horario de corte del DÍA ANTERIOR.
- * - Si la hora actual es previa al corte de hoy, se puede pedir a partir de mañana (hoy + 1).
- * - Si la hora actual ya superó o igualó el corte de hoy, el pedido de mañana ya venció,
- *   por lo que la fecha mínima habilitada pasa a ser pasado mañana (hoy + 2).
  */
 function calculateMinDate(cutoffTimeString) {
   const now = new Date()
@@ -61,10 +81,6 @@ function calculateMinDate(cutoffTimeString) {
 
 /**
  * Carga inicial de datos al entrar a la pantalla:
- * 1. Verifica y actualiza datos de usuario y sector (`/api/auth/me`).
- * 2. Carga la configuración del sistema y horario de corte (`/api/configuration/`).
- * 3. Consulta los cupos asignados al sector (`/api/quotas`).
- * 4. Consulta el personal asignado al sector (`/api/sectors/{sector_id}/personnel`).
  */
 async function loadInitialData() {
   loading.value = true
@@ -88,11 +104,30 @@ async function loadInitialData() {
       selectedDate.value = minDate.value
     }
 
-    // 3. Ejecutar peticiones en paralelo: cupos del sector y personal del sector
-    const [quotasData, personnelData] = await Promise.all([
+    // 3. Ejecutar peticiones en paralelo: cupos, personal y catálogos
+    const [quotasData, personnelData, menusData, typesData] = await Promise.all([
       apiClient.get('/quotas'),
       apiClient.get(`/sectors/${sectorId}/personnel`),
+      apiClient.get('/menu-types/').catch((err) => {
+        console.warn('No se pudo cargar /menu-types en carga inicial:', err)
+        return []
+      }),
+      apiClient.get('/personnel-types').catch((err) => {
+        console.warn('No se pudo cargar /personnel-types en carga inicial:', err)
+        return []
+      }),
     ])
+
+    // Guardar catálogos
+    if (Array.isArray(menusData) && menusData.length > 0) {
+      menuTypes.value = menusData
+      if (!newPersonForm.value.tipo_menu_id && menusData[0]?.id) {
+        newPersonForm.value.tipo_menu_id = menusData[0].id
+      }
+    }
+    if (Array.isArray(typesData) && typesData.length > 0) {
+      personnelTypes.value = typesData
+    }
 
     // Mapear cupos obtenidos
     const mappedQuotas = { desayuno: 0, almuerzo: 0, merienda: 0, cena: 0 }
@@ -146,7 +181,7 @@ const totalsByMeal = computed(() => {
   return totals
 })
 
-// Lista filtrada por el buscador
+// Lista filtrada por el buscador principal
 const filteredPersonnel = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return personnelList.value
@@ -193,7 +228,187 @@ function togglePersonAllMeals(person) {
   })
 }
 
-// Envío placeholder (se conectará al paso de POST)
+// --- FUNCIONES DEL MODAL DE INCORPORAR PERSONAL ---
+async function openPersonnelModal() {
+  residentSuccessMsg.value = null
+  createPersonError.value = null
+  createPersonSuccess.value = null
+  showPersonnelModal.value = true
+
+  // Asegurar catálogos cargados si estuviesen vacíos
+  if (menuTypes.value.length === 0) {
+    try {
+      const m = await apiClient.get('/menu-types/')
+      if (Array.isArray(m) && m.length > 0) {
+        menuTypes.value = m
+        if (!newPersonForm.value.tipo_menu_id && m[0]?.id) {
+          newPersonForm.value.tipo_menu_id = m[0].id
+        }
+      }
+    } catch (e) {
+      console.warn('Reintento de carga /menu-types:', e)
+    }
+  }
+
+  if (personnelTypes.value.length === 0) {
+    try {
+      const t = await apiClient.get('/personnel-types')
+      if (Array.isArray(t) && t.length > 0) personnelTypes.value = t
+    } catch (e) {
+      console.warn('Reintento de carga /personnel-types:', e)
+    }
+  }
+
+  // Si abrimos la solapa de residentes, buscamos residentes disponibles
+  if (modalActiveTab.value === 'residente') {
+    searchResidents()
+  }
+}
+
+function closePersonnelModal() {
+  showPersonnelModal.value = false
+  residentSuccessMsg.value = null
+  createPersonError.value = null
+  createPersonSuccess.value = null
+}
+
+// 1. Solapa Buscar Residente
+async function searchResidents() {
+  searchingResidents.value = true
+  residentSuccessMsg.value = null
+  try {
+    const term = residentQuery.value.trim()
+    const queryParams = new URLSearchParams()
+    if (term) queryParams.set('q', term)
+    queryParams.set('per_page', '100') // Solicitar suficiente para abarcar los residentes activos
+
+    const endpoint = `/personnel?${queryParams.toString()}`
+    const res = await apiClient.get(endpoint)
+    const items = res?.items || (Array.isArray(res) ? res : [])
+
+    // Filtramos solo los que son de tipo "Residente"
+    residentResults.value = items.filter(
+      (p) => (p.tipo_personal || '').toLowerCase() === 'residente'
+    )
+  } catch (err) {
+    console.error('Error al buscar residentes:', err)
+    residentResults.value = []
+  } finally {
+    searchingResidents.value = false
+  }
+}
+
+// Verifica si una persona ya está en la tabla de pedidos
+function isPersonInList(personId) {
+  return personnelList.value.some((p) => p.id === personId)
+}
+
+// Incorporar un residente a la tabla de comensales del pedido
+function addResidentToOrder(resident) {
+  if (isPersonInList(resident.id)) return
+
+  personnelList.value.push({
+    id: resident.id,
+    dni: resident.dni,
+    nombre: resident.nombre,
+    apellido: resident.apellido,
+    tipo: 'Residente',
+    menu: resident.tipo_menu || 'General',
+    meals: {
+      desayuno: false,
+      almuerzo: false,
+      merienda: false,
+      cena: false,
+    },
+  })
+
+  residentSuccessMsg.value = `¡${resident.nombre} ${resident.apellido} fue incorporado al pedido!`
+  setTimeout(() => {
+    residentSuccessMsg.value = null
+  }, 4000)
+}
+
+// 2. Solapa Crear Nuevo Personal Fijo
+async function handleCreatePersonalFijo() {
+  createPersonError.value = null
+  createPersonSuccess.value = null
+
+  // Validaciones del cliente
+  if (!newPersonForm.value.dni || !newPersonForm.value.nombre || !newPersonForm.value.apellido) {
+    createPersonError.value = 'Por favor complete todos los campos obligatorios.'
+    return
+  }
+
+  if (!/^\d+$/.test(newPersonForm.value.dni.trim())) {
+    createPersonError.value = 'El DNI debe contener únicamente números.'
+    return
+  }
+
+  if (!newPersonForm.value.tipo_menu_id) {
+    createPersonError.value = 'Debe seleccionar un tipo de menú por defecto.'
+    return
+  }
+
+  // Encontrar el ID del tipo "Personal Fijo"
+  const tipoFijoObj = personnelTypes.value.find(
+    (t) => (t.nombre || '').toLowerCase().includes('fijo')
+  )
+  const tipoPersonalId = tipoFijoObj?.id || 1
+
+  creatingPerson.value = true
+
+  try {
+    const payload = {
+      dni: newPersonForm.value.dni.trim(),
+      nombre: newPersonForm.value.nombre.trim(),
+      apellido: newPersonForm.value.apellido.trim(),
+      tipo_personal_id: tipoPersonalId,
+      tipo_menu_id: Number(newPersonForm.value.tipo_menu_id),
+      sector_id: authStore.user.sector_id,
+    }
+
+    const res = await apiClient.post('/personnel', payload)
+    const nuevo = res?.personnel || res
+
+    // Obtener nombre del menú
+    const selectedMenu = menuTypes.value.find(
+      (m) => m.id === Number(newPersonForm.value.tipo_menu_id)
+    )
+
+    // Agregarlo inmediatamente a la tabla del pedido
+    personnelList.value.push({
+      id: nuevo.id,
+      dni: nuevo.dni,
+      nombre: nuevo.nombre,
+      apellido: nuevo.apellido,
+      tipo: 'Personal Fijo',
+      menu: selectedMenu ? selectedMenu.nombre : 'General',
+      meals: {
+        desayuno: false,
+        almuerzo: false,
+        merienda: false,
+        cena: false,
+      },
+    })
+
+    createPersonSuccess.value = `Personal registrado con éxito e incorporado al sector ${sectorName.value}.`
+
+    // Resetear formulario
+    newPersonForm.value = {
+      dni: '',
+      nombre: '',
+      apellido: '',
+      tipo_menu_id: menuTypes.value[0]?.id || '',
+    }
+  } catch (err) {
+    console.error('Error al registrar nuevo personal:', err)
+    createPersonError.value = err.message || 'Error al registrar personal.'
+  } finally {
+    creatingPerson.value = false
+  }
+}
+
+// Envío placeholder (se conectará en el próximo paso al POST de pedidos)
 function submitRequest() {
   console.log('Enviando pedido a la API...', {
     periodicity: periodicity.value,
@@ -330,7 +545,7 @@ function submitRequest() {
           <div class="toolbar-info">
             <h2>Personal Incluido en el Pedido</h2>
             <span class="text-muted">
-              {{ personnelList.length }} comensales activos registrados
+              {{ personnelList.length }} comensales en la nómina del pedido
             </span>
           </div>
 
@@ -344,16 +559,21 @@ function submitRequest() {
                 class="search-input"
               />
             </div>
-            <button class="btn-secondary btn-resident" type="button">
-              + Agregar Residente
+            <!-- BOTÓN QUE ABRE EL MODAL CON LAS 2 SOLAPAS -->
+            <button
+              class="btn-primary btn-incorporate"
+              type="button"
+              @click="openPersonnelModal"
+            >
+              + Incorporar Personal
             </button>
           </div>
         </div>
 
         <!-- ESTADO VACÍO -->
         <div v-if="personnelList.length === 0" class="empty-state">
-          <p class="empty-title">No hay personal activo en este sector.</p>
-          <p class="empty-desc">Podés incorporar residentes mediante el botón superior.</p>
+          <p class="empty-title">No hay comensales en la lista de este pedido.</p>
+          <p class="empty-desc">Podés sumar empleados o residentes con el botón "+ Incorporar Personal".</p>
         </div>
 
         <!-- TABLA -->
@@ -474,6 +694,198 @@ function submitRequest() {
         </div>
       </section>
     </template>
+
+    <!-- ============================================================
+         MODAL UNIFICADO: INCORPORAR PERSONAL AL PEDIDO
+         Solapa 1: Buscar Residente | Solapa 2: Nuevo Personal Fijo
+         ============================================================ -->
+    <div v-if="showPersonnelModal" class="modal-backdrop" @click.self="closePersonnelModal">
+      <div class="modal-card">
+        
+        <!-- Header del Modal -->
+        <div class="modal-header">
+          <div class="modal-title-box">
+            <h3>Incorporar Personal</h3>
+            <p>Sume residentes del hospital o registre un nuevo personal fijo</p>
+          </div>
+          <button class="btn-close-modal" @click="closePersonnelModal" title="Cerrar">✕</button>
+        </div>
+
+        <!-- Selector de Solapas (Tabs) -->
+        <div class="modal-tabs">
+          <button
+            type="button"
+            class="modal-tab-btn"
+            :class="{ active: modalActiveTab === 'residente' }"
+            @click="modalActiveTab = 'residente'"
+          >
+            🔍 Buscar Residente
+          </button>
+          <button
+            type="button"
+            class="modal-tab-btn"
+            :class="{ active: modalActiveTab === 'fijo' }"
+            @click="modalActiveTab = 'fijo'"
+          >
+            👤 Nuevo Personal Fijo
+          </button>
+        </div>
+
+        <!-- CUERPO SOLAPA 1: BUSCAR RESIDENTE -->
+        <div v-if="modalActiveTab === 'residente'" class="modal-tab-body">
+          <div class="resident-search-bar">
+            <input
+              type="text"
+              v-model="residentQuery"
+              placeholder="Buscar residente por DNI, nombre o apellido..."
+              class="form-control"
+              @keyup.enter="searchResidents"
+            />
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="searchingResidents"
+              @click="searchResidents"
+            >
+              {{ searchingResidents ? 'Buscando...' : 'Buscar' }}
+            </button>
+          </div>
+
+          <!-- Mensaje de éxito tras incorporar -->
+          <div v-if="residentSuccessMsg" class="alert-success-banner">
+            <span>✓</span> {{ residentSuccessMsg }}
+          </div>
+
+          <!-- Lista de Residentes Encontrados -->
+          <div class="resident-results-list">
+            <div v-if="searchingResidents" class="loading-results">
+              <div class="spinner-small"></div>
+              <span>Consultando padrón de residentes...</span>
+            </div>
+
+            <div v-else-if="residentResults.length === 0" class="no-results-msg">
+              <p>No se encontraron residentes con el criterio ingresado.</p>
+              <small>Verificá que el término coincida con el nombre o DNI del residente.</small>
+            </div>
+
+            <div
+              v-else
+              v-for="resident in residentResults"
+              :key="resident.id"
+              class="resident-result-item"
+            >
+              <div class="resident-info">
+                <div class="resident-name">{{ resident.apellido }}, {{ resident.nombre }}</div>
+                <div class="resident-meta">
+                  <span>DNI: <strong>{{ resident.dni }}</strong></span>
+                  <span>·</span>
+                  <span class="resident-menu-badge">Menú: {{ resident.tipo_menu || 'General' }}</span>
+                </div>
+              </div>
+
+              <!-- Botón incorporar o badge de ya agregado -->
+              <div>
+                <span v-if="isPersonInList(resident.id)" class="badge-already-added">
+                  ✓ Ya en pedido
+                </span>
+                <button
+                  v-else
+                  type="button"
+                  class="btn-secondary btn-sm"
+                  @click="addResidentToOrder(resident)"
+                >
+                  + Incorporar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CUERPO SOLAPA 2: NUEVO PERSONAL FIJO -->
+        <div v-else-if="modalActiveTab === 'fijo'" class="modal-tab-body">
+          <form @submit.prevent="handleCreatePersonalFijo" class="new-person-form">
+            <p class="form-instructions">
+              El nuevo integrante quedará asignado permanentemente al sector
+              <strong>{{ sectorName }}</strong> con el rol <strong>Personal Fijo</strong>.
+            </p>
+
+            <div v-if="createPersonError" class="form-error-banner">
+              {{ createPersonError }}
+            </div>
+            <div v-if="createPersonSuccess" class="alert-success-banner">
+              <span>✓</span> {{ createPersonSuccess }}
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Nombre *</label>
+                <input
+                  type="text"
+                  v-model="newPersonForm.nombre"
+                  required
+                  placeholder="Ej: Marcelo"
+                  class="form-control"
+                />
+              </div>
+
+              <div class="form-group">
+                <label>Apellido *</label>
+                <input
+                  type="text"
+                  v-model="newPersonForm.apellido"
+                  required
+                  placeholder="Ej: Gómez"
+                  class="form-control"
+                />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>DNI *</label>
+                <input
+                  type="text"
+                  v-model="newPersonForm.dni"
+                  required
+                  maxlength="10"
+                  placeholder="Solo números"
+                  class="form-control"
+                />
+              </div>
+
+              <div class="form-group">
+                <label>Menú Predeterminado *</label>
+                <select v-model="newPersonForm.tipo_menu_id" required class="form-control">
+                  <option value="" disabled>Seleccione un menú</option>
+                  <option v-for="m in menuTypes" :key="m.id" :value="m.id">
+                    {{ m.nombre }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-footer-actions">
+              <button
+                type="submit"
+                class="btn-primary w-full"
+                :disabled="creatingPerson"
+              >
+                {{ creatingPerson ? 'Registrando...' : 'Registrar y Sumar al Pedido' }}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" @click="closePersonnelModal">
+            Cerrar
+          </button>
+        </div>
+
+      </div>
+    </div>
+
   </div>
 </template>
 
@@ -492,7 +904,7 @@ function submitRequest() {
   font-family: 'Figtree', system-ui, -apple-system, sans-serif;
 }
 
-/* --- 1. ENCABEZADO --- */
+/* --- ENCABEZADO --- */
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -572,7 +984,7 @@ function submitRequest() {
   color: #b45309;
 }
 
-/* --- 2. TARJETAS BASE --- */
+/* --- TARJETAS BASE --- */
 .card {
   background: #ffffff;
   border: 1px solid #dde7e3;
@@ -580,7 +992,7 @@ function submitRequest() {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
-/* --- 3. PARÁMETROS DEL PEDIDO --- */
+/* --- PARÁMETROS DEL PEDIDO --- */
 .params-card {
   padding: 1.25rem 1.5rem;
 }
@@ -634,7 +1046,7 @@ function submitRequest() {
   justify-content: flex-end;
 }
 
-/* --- 4. INDICADORES DE CUPOS (KPIS) --- */
+/* --- INDICADORES DE CUPOS (KPIS) --- */
 .quotas-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -737,7 +1149,7 @@ function submitRequest() {
   color: #b45309;
 }
 
-/* --- 5. TABLA Y TOOLBAR --- */
+/* --- TABLA Y TOOLBAR --- */
 .table-card {
   overflow: hidden;
 }
@@ -795,9 +1207,9 @@ function submitRequest() {
   width: 190px;
 }
 
-.btn-resident {
-  padding: 0.5rem 0.9rem;
-  font-size: 0.8rem;
+.btn-incorporate {
+  padding: 0.55rem 1.1rem;
+  font-size: 0.825rem;
   white-space: nowrap;
 }
 
@@ -966,7 +1378,7 @@ function submitRequest() {
   border: 1px solid #fde68a;
 }
 
-/* --- 6. FOOTER DE ACCIONES --- */
+/* --- FOOTER DE ACCIONES --- */
 .table-footer {
   padding: 1rem 1.5rem;
   background-color: #f8fafc;
@@ -977,7 +1389,7 @@ function submitRequest() {
   gap: 0.85rem;
 }
 
-/* --- 7. BOTONES ESTILIZADOS --- */
+/* --- BOTONES ESTILIZADOS --- */
 .btn-primary {
   background-color: #14463f;
   color: #ffffff;
@@ -1013,8 +1425,13 @@ function submitRequest() {
   transition: all 0.2s;
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background-color: #dce7e3;
+}
+
+.btn-sm {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.775rem;
 }
 
 .btn-cancel {
@@ -1034,7 +1451,7 @@ function submitRequest() {
   color: #1e293b;
 }
 
-/* --- 8. ESTADOS DE ESPERA Y VACÍO --- */
+/* --- ESTADOS DE ESPERA Y VACÍO --- */
 .state-card {
   background: #ffffff;
   border: 1px solid #dde7e3;
@@ -1053,6 +1470,15 @@ function submitRequest() {
   width: 40px;
   height: 40px;
   border: 4px solid #e2e8f0;
+  border-top-color: #14463f;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner-small {
+  width: 20px;
+  height: 20px;
+  border: 3px solid #e2e8f0;
   border-top-color: #14463f;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -1126,6 +1552,247 @@ function submitRequest() {
 .empty-desc {
   font-size: 0.825rem;
   margin: 0.25rem 0 0;
+}
+
+/* --- MODAL FLOTANTE --- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.modal-card {
+  background: #ffffff;
+  border-radius: 14px;
+  max-width: 620px;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  animation: modalFadeIn 0.2s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.modal-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.modal-title-box h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #14463f;
+}
+
+.modal-title-box p {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.btn-close-modal {
+  background: none;
+  border: none;
+  font-size: 1.15rem;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0.25rem;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.btn-close-modal:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+/* Solapas del Modal */
+.modal-tabs {
+  display: flex;
+  border-bottom: 2px solid #f1f5f9;
+  background-color: #f8fafc;
+}
+
+.modal-tab-btn {
+  flex: 1;
+  padding: 0.85rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #64748b;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.modal-tab-btn:hover {
+  color: #14463f;
+  background-color: #f1f5f9;
+}
+
+.modal-tab-btn.active {
+  color: #14463f;
+  background-color: #ffffff;
+  border-bottom-color: #14463f;
+}
+
+/* Cuerpo de Solapa */
+.modal-tab-body {
+  padding: 1.25rem 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Buscador de Residentes */
+.resident-search-bar {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.resident-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.resident-result-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  transition: all 0.15s;
+}
+
+.resident-result-item:hover {
+  border-color: #cbd5e1;
+  background-color: #f1f5f9;
+}
+
+.resident-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #0f172a;
+}
+
+.resident-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+}
+
+.resident-menu-badge {
+  color: #475569;
+}
+
+.badge-already-added {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #166534;
+  background-color: #dcfce7;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid #bbf7d0;
+}
+
+.loading-results,
+.no-results-msg {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.loading-results {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.alert-success-banner {
+  background-color: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.825rem;
+  font-weight: 600;
+}
+
+/* Formulario Nuevo Personal */
+.new-person-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-instructions {
+  font-size: 0.825rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.form-error-banner {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.825rem;
+  font-weight: 600;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.form-footer-actions {
+  margin-top: 0.5rem;
+}
+
+.modal-footer {
+  padding: 0.85rem 1.5rem;
+  background-color: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* Helpers */
