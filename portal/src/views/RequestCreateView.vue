@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
@@ -274,6 +274,9 @@ function closePersonnelModal() {
 
 // 1. Solapa Buscar Residente
 async function searchResidents() {
+  if (residentDebounceTimer) {
+    clearTimeout(residentDebounceTimer)
+  }
   searchingResidents.value = true
   residentSuccessMsg.value = null
   try {
@@ -296,6 +299,34 @@ async function searchResidents() {
   } finally {
     searchingResidents.value = false
   }
+}
+
+let residentDebounceTimer = null
+
+// Búsqueda dinámica en tiempo real:
+// A medida que el usuario ingresa o borra caracteres, busca automáticamente con debounce de 250ms.
+// Si el campo queda completamente vacío, refresca de inmediato la lista de todos los residentes.
+watch(residentQuery, (newVal) => {
+  if (residentDebounceTimer) {
+    clearTimeout(residentDebounceTimer)
+  }
+
+  if (!newVal || newVal.trim() === '') {
+    searchResidents()
+    return
+  }
+
+  residentDebounceTimer = setTimeout(() => {
+    searchResidents()
+  }, 250)
+})
+
+function clearResidentSearch() {
+  if (residentDebounceTimer) {
+    clearTimeout(residentDebounceTimer)
+  }
+  residentQuery.value = ''
+  searchResidents()
 }
 
 // Verifica si una persona ya está en la tabla de pedidos
@@ -734,13 +765,24 @@ function submitRequest() {
         <!-- CUERPO SOLAPA 1: BUSCAR RESIDENTE -->
         <div v-if="modalActiveTab === 'residente'" class="modal-tab-body">
           <div class="resident-search-bar">
-            <input
-              type="text"
-              v-model="residentQuery"
-              placeholder="Buscar residente por DNI, nombre o apellido..."
-              class="form-control"
-              @keyup.enter="searchResidents"
-            />
+            <div class="search-input-wrapper">
+              <input
+                type="text"
+                v-model="residentQuery"
+                placeholder="Buscar residente por DNI, nombre o apellido..."
+                class="form-control"
+                @keyup.enter="searchResidents"
+              />
+              <button
+                v-if="residentQuery"
+                type="button"
+                class="btn-clear-search"
+                title="Limpiar búsqueda"
+                @click="clearResidentSearch"
+              >
+                ✕
+              </button>
+            </div>
             <button
               type="button"
               class="btn-primary"
@@ -1672,6 +1714,35 @@ function submitRequest() {
 .resident-search-bar {
   display: flex;
   gap: 0.5rem;
+}
+
+.search-input-wrapper {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.search-input-wrapper .form-control {
+  width: 100%;
+  padding-right: 2rem;
+}
+
+.btn-clear-search {
+  position: absolute;
+  right: 0.6rem;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.btn-clear-search:hover {
+  color: #0f172a;
 }
 
 .resident-results-list {
