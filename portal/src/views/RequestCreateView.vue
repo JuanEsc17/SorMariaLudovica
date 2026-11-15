@@ -181,23 +181,44 @@ const totalsByMeal = computed(() => {
   return totals
 })
 
-// Lista filtrada por el buscador principal
+/**
+ * Normaliza texto eliminando acentos/tildes, comillas y convirtiendo a minúsculas.
+ */
+function normalizeText(str) {
+  if (!str) return ''
+  return String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['"""''`´]/g, '')
+    .trim()
+}
+
+// Lista filtrada dinámicamente por el buscador principal.
+// Insensible a mayúsculas, acentos y comillas. Soporta búsqueda multi-palabra.
 const filteredPersonnel = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
+  const q = normalizeText(searchQuery.value)
   if (!q) return personnelList.value
 
+  const words = q.split(/\s+/).filter(Boolean)
+
   return personnelList.value.filter((p) => {
-    const full = `${p.nombre} ${p.apellido} ${p.dni}`.toLowerCase()
-    return full.includes(q)
+    const haystack = normalizeText(
+      `${p.nombre} ${p.apellido} ${p.apellido} ${p.nombre} ${p.dni} ${p.tipo} ${p.menu}`
+    )
+    return words.every((word) => haystack.includes(word))
   })
 })
 
 /**
- * Determina si una solicitud queda como REGULAR o EXCEPCIÓN según el cupo
- * y el orden de incorporación en la lista.
+ * Determina si una solicitud queda como REGULAR o EXCEPCIÓN según el cupo.
+ * Usa la posición real en personnelList (no en filteredPersonnel) para respetar el orden de carga.
  */
-function getItemStatus(personIndex, mealKey) {
-  if (!personnelList.value[personIndex].meals[mealKey]) return null
+function getItemStatus(person, mealKey) {
+  if (!person || !person.meals || !person.meals[mealKey]) return null
+
+  const personIndex = personnelList.value.findIndex((p) => p.id === person.id)
+  if (personIndex === -1) return null
 
   let countBefore = 0
   for (let i = 0; i < personIndex; i++) {
@@ -439,13 +460,266 @@ async function handleCreatePersonalFijo() {
   }
 }
 
-// Envío placeholder (se conectará en el próximo paso al POST de pedidos)
-function submitRequest() {
-  console.log('Enviando pedido a la API...', {
-    periodicity: periodicity.value,
-    date: selectedDate.value,
-    personnel: personnelList.value,
+// --- ESTADOS Y MÉTODOS DE ENVÍO DEL PEDIDO ---
+const isSubmitting = ref(false)
+const submitError = ref(null)
+const showSuccessModal = ref(false)
+const submitSuccessData = ref(null)
+const loadingPreviousTemplate = ref(false)
+const templateFeedbackMsg = ref(null)
+
+/**
+ * Calcula el rango de fechas (fecha_desde, fecha_hasta) según la periodicidad.
+ * Cumple con las restricciones de la API:
+ * - diaria: fecha_desde == fecha_hasta (1 día)
+ * - semanal: fecha_hasta = fecha_desde + 6 días (7 días exactos)
+ * - mensual: fecha_hasta = último día del mes corriente o máx 31 días.
+ */
+function calculateDateRange(period, startDateStr) {
+  if (!startDateStr) return { fecha_desde: '', fecha_hasta: '', dias: 1 }
+
+  const [year, month, day] = startDateStr.split('-').map(Number)
+  const start = new Date(year, month - 1, day)
+
+  if (period === 'diaria') {
+    return {
+      fecha_desde: startDateStr,
+      fecha_hasta: startDateStr,
+      dias: 1,
+    }
+  }
+
+  if (period === 'semanal') {
+    const end = new Date(start)
+    end.setDate(end.getDate() + 6)
+    const y = end.getFullYear()
+    const m = String(end.getMonth() + 1).padStart(2, '0')
+    const d = String(end.getDate()).padStart(2, '0')
+    return {
+      fecha_desde: startDateStr,
+      fecha_hasta: `${y}-${m}-${d}`,
+      dias: 7,
+    }
+  }
+
+  if (period === 'mensual') {
+    // Último día del mes corriente de la fecha inicial
+    const lastDayOfMonth = new Date(year, month, 0)
+    const diffDays = Math.round((lastDayOfMonth - start) / (1000 * 60 * 60 * 24)) + 1
+    let end = lastDayOfMonth
+    let totalDays = diffDays
+    if (diffDays > 31) {
+      end = new Date(start)
+      end.setDate(end.getDate() + 30) // Máximo 31 días inclusive permitido por la API
+      totalDays = 31
+    }
+    const y = end.getFullYear()
+    const m = String(end.getMonth() + 1).padStart(2, '0')
+    const d = String(end.getDate()).padStart(2, '0')
+    return {
+      fecha_desde: startDateStr,
+      fecha_hasta: `${y}-${m}-${d}`,
+      dias: totalDays,
+    }
+  }
+
+  return { fecha_desde: startDateStr, fecha_hasta: startDateStr, dias: 1 }
+}
+
+const calculatedDateRange = computed(() => {
+  return calculateDateRange(periodicity.value, selectedDate.value)
+})
+
+function resetSelectedMeals() {
+  submitError.value = null
+  personnelList.value.forEach((p) => {
+    p.meals.desayuno = false
+    p.meals.almuerzo = false
+    p.meals.merienda = false
+    p.meals.cena = false
   })
+}
+
+function handleCloseSuccessModal() {
+  showSuccessModal.value = false
+}
+
+function handleStartNewOrder() {
+  showSuccessModal.value = false
+  resetSelectedMeals()
+}
+
+/**
+ * Precarga la selección de comidas a partir del último pedido registrado del sector.
+ */
+async function loadPreviousTemplate() {
+  templateFeedbackMsg.value = null
+  loadingPreviousTemplate.value = true
+
+  try {
+    const res = await apiClient.get('/requests?per_page=1')
+    const items = res?.items || (Array.isArray(res) ? res : [])
+
+    if (items.length === 0) {
+      templateFeedbackMsg.value = 'No se encontraron pedidos previos registrados para este sector.'
+      setTimeout(() => {
+        templateFeedbackMsg.value = null
+      }, 4000)
+      return
+    }
+
+    const lastRequestId = items[0].id
+    const pedidoCompleto = await apiClient.get(`/requests/${lastRequestId}`)
+    const detalles = pedidoCompleto?.detalles || []
+
+    if (detalles.length === 0) {
+      templateFeedbackMsg.value = `El pedido anterior (#${lastRequestId}) no contiene comensales.`
+      setTimeout(() => {
+        templateFeedbackMsg.value = null
+      }, 4000)
+      return
+    }
+
+    // Limpiar selección actual antes de aplicar la plantilla
+    resetSelectedMeals()
+
+    let viandasMarcadas = 0
+    detalles.forEach((det) => {
+      const person = personnelList.value.find((p) => p.id === det.personal_id)
+      const mealKey = (det.tipo_comida || '').toLowerCase()
+      if (person && mealKey in person.meals) {
+        person.meals[mealKey] = true
+        viandasMarcadas++
+      }
+    })
+
+    templateFeedbackMsg.value = `¡Plantilla cargada con éxito del pedido #${lastRequestId}! Se marcaron ${viandasMarcadas} viandas.`
+    setTimeout(() => {
+      templateFeedbackMsg.value = null
+    }, 4500)
+  } catch (err) {
+    console.warn('Error al cargar plantilla previa:', err)
+    templateFeedbackMsg.value = 'No se pudo cargar la plantilla previa del pedido.'
+    setTimeout(() => {
+      templateFeedbackMsg.value = null
+    }, 4000)
+  } finally {
+    loadingPreviousTemplate.value = false
+  }
+}
+
+/**
+ * Confirmar y persistir el pedido en el backend vía POST /api/requests
+ */
+async function submitRequest() {
+  submitError.value = null
+
+  if (!selectedDate.value) {
+    submitError.value = 'Debe seleccionar una fecha de inicio para el pedido.'
+    return
+  }
+
+  if (selectedDate.value < minDate.value) {
+    submitError.value = `La fecha mínima permitida para registrar pedidos es ${minDate.value} debido al horario de corte.`
+    return
+  }
+
+  // Armar objeto de comidas agrupando IDs de personas seleccionadas
+  const comidasPayload = {
+    desayuno: [],
+    almuerzo: [],
+    merienda: [],
+    cena: [],
+  }
+
+  let totalViandasSeleccionadas = 0
+
+  personnelList.value.forEach((person) => {
+    ;['desayuno', 'almuerzo', 'merienda', 'cena'].forEach((mealKey) => {
+      if (person.meals[mealKey]) {
+        comidasPayload[mealKey].push(person.id)
+        totalViandasSeleccionadas++
+      }
+    })
+  })
+
+  if (totalViandasSeleccionadas === 0) {
+    submitError.value = 'Debe seleccionar al menos una comida para al menos un comensal antes de confirmar el pedido.'
+    return
+  }
+
+  const dateRange = calculatedDateRange.value
+  const payload = {
+    periodicidad: periodicity.value,
+    fecha_desde: dateRange.fecha_desde,
+    fecha_hasta: dateRange.fecha_hasta,
+    comidas: comidasPayload,
+  }
+
+  isSubmitting.value = true
+
+  try {
+    const res = await apiClient.post('/requests', payload)
+
+    // El backend devuelve o un objeto Pedido serializado (si días == 1) o un array de Pedidos (si días > 1)
+    const pedidosCreados = Array.isArray(res) ? res : [res]
+
+    // Calcular estadísticas para el resumen de confirmación
+    let totalRegulares = 0
+    let totalExcepciones = 0
+
+    pedidosCreados.forEach((p) => {
+      if (Array.isArray(p.detalles)) {
+        p.detalles.forEach((d) => {
+          if (d.condicion === 'regular') totalRegulares++
+          else if (d.condicion === 'excepcion') totalExcepciones++
+        })
+      }
+    })
+
+    submitSuccessData.value = {
+      pedidos: pedidosCreados,
+      cantidadDias: pedidosCreados.length,
+      fechaDesde: dateRange.fecha_desde,
+      fechaHasta: dateRange.fecha_hasta,
+      totalViandas: totalViandasSeleccionadas * pedidosCreados.length,
+      regulares: totalRegulares,
+      excepciones: totalExcepciones,
+      periodicidad: periodicity.value,
+    }
+
+    showSuccessModal.value = true
+  } catch (err) {
+    console.error('Error al registrar pedido en la API:', err)
+    let errorMsg = 'No se pudo registrar el pedido.'
+
+    if (err.data?.description) {
+      errorMsg = err.data.description
+    } else if (err.message) {
+      errorMsg = err.message
+    }
+
+    // Limpiar posibles referencias técnicas a endpoints (ej: PUT /api/requests/...)
+    errorMsg = errorMsg
+      .replace(/Para agregar comidas o personas use PUT \/api\/requests\/\{request_id\}\./gi, 'Para agregar comidas o modificar las viandas de esas fechas, edite el pedido existente.')
+      .replace(/PUT \/api\/requests\/\{request_id\}/gi, 'la edición del pedido')
+
+    // Si viene información de conflicto o corte con detalles y no estaba ya incluida en la descripción
+    if (err.data?.details && !errorMsg.includes('Fechas afectadas') && !errorMsg.includes('siguientes fechas')) {
+      if (typeof err.data.details === 'string') {
+        errorMsg += ` Detalle: ${err.data.details}`
+      } else if (Array.isArray(err.data.details)) {
+        const detailsStr = err.data.details
+          .map((d) => (typeof d === 'object' && d?.fecha ? `${d.fecha} (pedido #${d.request_id})` : d))
+          .join(', ')
+        errorMsg += ` Fechas afectadas: ${detailsStr}`
+      }
+    }
+
+    submitError.value = errorMsg
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -515,15 +789,30 @@ function submitRequest() {
               :min="minDate"
               class="form-control"
             />
-            <small class="help-text">Fecha mínima permitida: {{ minDate }}</small>
+            <small class="help-text">
+              <span v-if="periodicity === 'diaria'">Fecha única del pedido. Mínima permitida: {{ minDate }}</span>
+              <span v-else>
+                Período: <strong>{{ calculatedDateRange.fecha_desde }}</strong> al <strong>{{ calculatedDateRange.fecha_hasta }}</strong> ({{ calculatedDateRange.dias }} días)
+              </span>
+            </small>
           </div>
 
           <div class="form-group form-actions-col">
-            <button class="btn-secondary w-full" type="button">
-              📋 Cargar plantilla previa
+            <button
+              class="btn-secondary w-full"
+              type="button"
+              :disabled="loadingPreviousTemplate"
+              @click="loadPreviousTemplate"
+            >
+              {{ loadingPreviousTemplate ? 'Cargando plantilla...' : '📋 Cargar plantilla previa' }}
             </button>
             <small class="help-text">Precarga las asignaciones del último pedido confirmado</small>
           </div>
+        </div>
+
+        <!-- Banner informativo al cargar plantilla previa -->
+        <div v-if="templateFeedbackMsg" class="template-feedback-banner">
+          <span>ℹ️</span> {{ templateFeedbackMsg }}
         </div>
       </section>
 
@@ -589,6 +878,15 @@ function submitRequest() {
                 placeholder="Buscar por DNI o nombre..."
                 class="search-input"
               />
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="btn-clear-search-main"
+                title="Limpiar búsqueda"
+                @click="searchQuery = ''"
+              >
+                ✕
+              </button>
             </div>
             <!-- BOTÓN QUE ABRE EL MODAL CON LAS 2 SOLAPAS -->
             <button
@@ -695,12 +993,12 @@ function submitRequest() {
                       v-if="person.meals[meal]"
                       class="condition-pill"
                       :class="
-                        getItemStatus(idx, meal) === 'EXCEPCIÓN'
+                        getItemStatus(person, meal) === 'EXCEPCIÓN'
                           ? 'cond-excepcion'
                           : 'cond-regular'
                       "
                     >
-                      {{ getItemStatus(idx, meal) }}
+                      {{ getItemStatus(person, meal) }}
                     </span>
                   </div>
                 </td>
@@ -709,18 +1007,36 @@ function submitRequest() {
           </table>
         </div>
 
+        <!-- BANNER DE ERROR EN REGISTRO DE PEDIDO -->
+        <div v-if="submitError" class="submit-error-banner">
+          <div class="error-content">
+            <span class="error-icon">⚠️</span>
+            <div class="error-text">
+              <strong>No se pudo registrar el pedido</strong>
+              <p>{{ submitError }}</p>
+            </div>
+          </div>
+          <button type="button" class="btn-dismiss-error" @click="submitError = null" title="Descartar">✕</button>
+        </div>
+
         <!-- FOOTER DE ACCIONES -->
         <div class="table-footer">
-          <button type="button" class="btn-cancel">
-            Cancelar
+          <button
+            type="button"
+            class="btn-cancel"
+            :disabled="isSubmitting"
+            @click="resetSelectedMeals"
+          >
+            Limpiar Selección
           </button>
           <button
             type="button"
-            class="btn-primary"
-            :disabled="personnelList.length === 0"
+            class="btn-primary btn-submit-order"
+            :disabled="personnelList.length === 0 || isSubmitting"
             @click="submitRequest"
           >
-            Confirmar y Guardar Pedido
+            <span v-if="isSubmitting" class="spinner-inline"></span>
+            <span>{{ isSubmitting ? 'Guardando pedido...' : 'Confirmar y Guardar Pedido' }}</span>
           </button>
         </div>
       </section>
@@ -922,6 +1238,102 @@ function submitRequest() {
         <div class="modal-footer">
           <button type="button" class="btn-cancel" @click="closePersonnelModal">
             Cerrar
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============================================================
+         MODAL DE CONFIRMACIÓN DE PEDIDO REGISTRADO
+         ============================================================ -->
+    <div v-if="showSuccessModal && submitSuccessData" class="modal-backdrop">
+      <div class="modal-card success-modal-card">
+        
+        <!-- Header del Modal de Éxito -->
+        <div class="modal-header header-success">
+          <div class="success-header-wrapper">
+            <div class="success-icon-badge">✓</div>
+            <div class="modal-title-box">
+              <h3>¡Pedido Registrado con Éxito!</h3>
+              <p>El pedido fue procesado e ingresado al sistema</p>
+            </div>
+          </div>
+          <button class="btn-close-modal" @click="handleCloseSuccessModal" title="Cerrar">✕</button>
+        </div>
+
+        <!-- Cuerpo del Modal de Éxito -->
+        <div class="modal-body-success">
+          
+          <!-- Tarjeta informativa del pedido -->
+          <div class="order-summary-box">
+            <div class="summary-row">
+              <span class="summary-label">Sector solicitante:</span>
+              <span class="summary-value font-bold">{{ sectorName }}</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Modalidad:</span>
+              <span class="summary-value capitalize">{{ submitSuccessData.periodicidad }}</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Período de cobertura:</span>
+              <span class="summary-value">
+                <strong>{{ submitSuccessData.fechaDesde }}</strong>
+                <span v-if="submitSuccessData.fechaDesde !== submitSuccessData.fechaHasta">
+                  al <strong>{{ submitSuccessData.fechaHasta }}</strong> ({{ submitSuccessData.cantidadDias }} días)
+                </span>
+              </span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Identificador:</span>
+              <div class="summary-ids-list">
+                <span
+                  v-for="p in submitSuccessData.pedidos"
+                  :key="p.id"
+                  class="badge-order-id"
+                >
+                  Pedido #{{ p.id }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desglose de viandas y excepciones -->
+          <div class="breakdown-grid">
+            <div class="breakdown-card card-regular">
+              <div class="breakdown-number">{{ submitSuccessData.regulares }}</div>
+              <div class="breakdown-title">Viandas Regulares</div>
+              <small class="breakdown-desc">Confirmadas dentro del cupo habilitado para el sector</small>
+            </div>
+
+            <div class="breakdown-card card-excepcion">
+              <div class="breakdown-number">{{ submitSuccessData.excepciones }}</div>
+              <div class="breakdown-title">Viandas por Excepción</div>
+              <small class="breakdown-desc">
+                {{ submitSuccessData.excepciones > 0 ? 'Exceden el cupo y quedan pendientes de autorización' : 'No hubo comensales fuera de cupo' }}
+              </small>
+            </div>
+          </div>
+
+          <div v-if="submitSuccessData.excepciones > 0" class="exception-notice-alert">
+            <span class="alert-info-icon">⚠️</span>
+            <div class="exception-notice-content">
+              <strong class="alert-notice-title">Requiere Autorización</strong>
+              <p>
+                Las viandas por excepción fueron registradas y deben ser autorizadas por el <strong>Servicio de Alimentación</strong> antes de su entrega.
+              </p>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Footer del Modal de Éxito -->
+        <div class="modal-footer success-modal-footer">
+          <button type="button" class="btn-secondary" @click="handleCloseSuccessModal">
+            Cerrar
+          </button>
+          <button type="button" class="btn-primary" @click="handleStartNewOrder">
+            ➕ Cargar Otro Pedido
           </button>
         </div>
 
@@ -1253,6 +1665,23 @@ function submitRequest() {
   padding: 0.55rem 1.1rem;
   font-size: 0.825rem;
   white-space: nowrap;
+}
+
+.btn-clear-search-main {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0 0.2rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  transition: color 0.15s ease;
+}
+
+.btn-clear-search-main:hover {
+  color: #1e293b;
 }
 
 /* Estructura de la Tabla */
@@ -1873,5 +2302,278 @@ function submitRequest() {
 
 .w-full {
   width: 100%;
+}
+
+.capitalize {
+  text-transform: capitalize;
+}
+
+.font-bold {
+  font-weight: 700;
+}
+
+/* --- BANNER DE FEEDBACK DE PLANTILLA --- */
+.template-feedback-banner {
+  margin-top: 1rem;
+  padding: 0.65rem 1rem;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  color: #166534;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* --- BANNER DE ERROR AL ENVIAR PEDIDO --- */
+.submit-error-banner {
+  margin: 1rem 1.5rem 0;
+  padding: 0.85rem 1.25rem;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #ef4444;
+  border-radius: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.error-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.error-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.error-text strong {
+  display: block;
+  color: #991b1b;
+  font-size: 0.9rem;
+  margin-bottom: 0.2rem;
+}
+
+.error-text p {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.825rem;
+  line-height: 1.4;
+}
+
+.btn-dismiss-error {
+  background: none;
+  border: none;
+  color: #991b1b;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 0 0.25rem;
+  line-height: 1;
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+.btn-dismiss-error:hover {
+  opacity: 1;
+}
+
+.btn-submit-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 220px;
+}
+
+.spinner-inline {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* --- MODAL DE ÉXITO --- */
+.success-modal-card {
+  max-width: 580px;
+}
+
+.header-success {
+  background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+  border-bottom: 1px solid #bbf7d0;
+  padding: 1.25rem 1.5rem;
+}
+
+.success-header-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.success-icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: #14463f;
+  color: #ffffff;
+  font-size: 1.2rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(20, 70, 63, 0.2);
+}
+
+.modal-body-success {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.order-summary-box {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+.summary-label {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.summary-value {
+  color: #1e293b;
+}
+
+.summary-ids-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.badge-order-id {
+  background-color: #e6f4ea;
+  color: #14463f;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid #b7e1cd;
+}
+
+.breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.breakdown-card {
+  padding: 1rem;
+  border-radius: 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.card-regular {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.card-excepcion {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.breakdown-number {
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 0.35rem;
+}
+
+.card-regular .breakdown-number {
+  color: #166534;
+}
+
+.card-excepcion .breakdown-number {
+  color: #b45309;
+}
+
+.breakdown-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 0.35rem;
+}
+
+.breakdown-desc {
+  font-size: 0.75rem;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.exception-notice-alert {
+  background-color: #fefce8;
+  border: 1px solid #fef08a;
+  border-left: 4px solid #eab308;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  font-size: 0.825rem;
+  color: #854d0e;
+}
+
+.exception-notice-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.alert-notice-title {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: #713f12;
+  font-weight: 700;
+}
+
+.exception-notice-alert p {
+  margin: 0;
+  line-height: 1.4;
+  color: #854d0e;
+}
+
+.exception-notice-alert p strong {
+  display: inline;
+  color: inherit;
+  font-weight: 700;
+}
+
+.success-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1rem 1.5rem;
 }
 </style>

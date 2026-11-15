@@ -139,7 +139,7 @@ def crear_pedido(
         )
         mensaje = (
             f"Ya existen pedidos registrados para este sector en las siguientes fechas: {fechas_desc}. "
-            f"Para agregar comidas o personas use PUT /api/requests/{{request_id}}."
+            f"Para agregar comidas o personas edite el pedido correspondiente."
         )
         return None, mensaje, 409, conflictos
 
