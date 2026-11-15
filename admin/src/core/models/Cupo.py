@@ -1,6 +1,6 @@
 from datetime import datetime
 from sqlalchemy import DateTime, Enum, ForeignKey, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from src.core.database import BaseModel
 from src.core.models.DetallePedido import TipoComidaEnum
@@ -30,10 +30,8 @@ class Cupo(BaseModel):
     # Relaciones
     sector: Mapped["Sector"] = relationship(back_populates="cupos")
 
-    # Compatibilidad
-    @property
-    def id_cupo(self) -> int:
-        return self.id
+    # Compatibilidad (queries y atributos)
+    id_cupo = synonym("id")
 
     def __repr__(self) -> str:
         return (

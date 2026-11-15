@@ -1,14 +1,16 @@
 """Validaciones del lado del servidor para los endpoints de resúmenes."""
 from datetime import date
 
-from src.web.validators.authorized_meals import validar_fecha
+from src.core.models.DetallePedido import CondicionEnum
+from src.web.validators.authorized_meals import validar_rango
 from src.web.validators.deliveries import entero_positivo, filtros_comunes
 
-AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu"]
+AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu", "condicion"]
 MAX_DIAS_RANGO = 366
 
+CONDICIONES = ["regular", "excepcion", "todas"]
 
-def validar_filtros_resumen(args):
+def validar_filtros_resumen(args, exportar=False):
     """
     Valida los filtros comunes de los resúmenes de pedidos, autorizaciones y entregas.
 
@@ -26,21 +28,11 @@ def validar_filtros_resumen(args):
     filtros = {}
     errores = {}
 
-    desde, error = validar_fecha(args.get("fecha_desde"), por_defecto=date.today())
-    if error:
-        errores["fecha_desde"] = error
-    hasta, error = validar_fecha(args.get("fecha_hasta"), por_defecto=desde)
-    if error:
-        errores["fecha_hasta"] = error
+    desde, hasta = validar_rango(args, errores, obligatorio=exportar)
 
     if desde and hasta:
-        if hasta < desde:
-            errores["fecha_hasta"] = "La fecha hasta no puede ser anterior a la fecha desde."
-        elif (hasta - desde).days > MAX_DIAS_RANGO:
-            errores["fecha_hasta"] = f"El rango no puede superar los {MAX_DIAS_RANGO} días."
-        else:
-            filtros["fecha_desde"] = desde
-            filtros["fecha_hasta"] = hasta
+        filtros["fecha_desde"] = desde
+        filtros["fecha_hasta"] = hasta
 
     filtros_comunes(args, filtros, errores)  # sector_id y tipo_comida
 
@@ -52,6 +44,15 @@ def validar_filtros_resumen(args):
         else:
             errores["tipo_menu_id"] = "El tipo de menú debe ser un número entero positivo."
 
+    condicion = (args.get("condicion") or "").strip().lower() 
+    if condicion:
+        if condicion not in CONDICIONES:
+            errores["condicion"] = (
+                f"Condición inválida. Valores permitidos: {', '.join(CONDICIONES)}."
+            )
+        elif condicion != "todas":  # "todas" = sin filtro
+            filtros["condicion"] = CondicionEnum(condicion)
+    
     agrupar_por = (args.get("agrupar_por") or "dia").strip().lower()
     if agrupar_por in AGRUPAMIENTOS:
         filtros["agrupar_por"] = agrupar_por

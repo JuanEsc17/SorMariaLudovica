@@ -1,5 +1,5 @@
 """Consultas agregadas para los resúmenes de pedidos, autorizaciones y entregas."""
-from sqlalchemy import Date, and_, cast, func
+from sqlalchemy import Date, String, and_, case, cast, func, not_
 
 from src.core.database import db
 from src.core.models.DetalleEntrega import DetalleEntrega
@@ -8,6 +8,7 @@ from src.core.models.Pedido import EstadoPedidoEnum, Pedido
 from src.core.models.Sector import Sector
 from src.core.models.TipoMenu import TipoMenu
 
+ES_RESIDENTES = func.lower(Sector.nombre) == "residentes"
 
 def _columnas_grupo(agrupar_por):
     """Devuelve las columnas por las que se agrupa según el agrupamiento pedido."""
@@ -21,6 +22,9 @@ def _columnas_grupo(agrupar_por):
         return [DetallePedido.tipo_comida]
     if agrupar_por == "menu":
         return [TipoMenu.id, TipoMenu.nombre]
+    if agrupar_por == "condicion":
+        return [case((ES_RESIDENTES, "residentes"),
+                     else_=cast(DetallePedido.condicion, String))]
     return [DetallePedido.fecha]
 
 
@@ -32,11 +36,14 @@ def _grupo(agrupar_por, valores):
         return valores[0].value
     if agrupar_por == "mes":
         return valores[0].strftime("%Y-%m")
+    if agrupar_por == "condicion":
+        return valores[0]          # "regular" | "excepcion" | "residentes"
     return valores[0].isoformat()  # dia, o el lunes de la semana
 
 
 def resumen(fecha_desde, fecha_hasta, agrupar_por="dia",
-            sector_id=None, tipo_comida=None, tipo_menu_id=None):
+            sector_id=None, tipo_comida=None, tipo_menu_id=None,
+             condicion=None):
     """
     Cuenta comidas pedidas, autorizadas y entregadas, agrupadas según `agrupar_por`.
 
@@ -73,6 +80,9 @@ def resumen(fecha_desde, fecha_hasta, agrupar_por="dia",
         consulta = consulta.filter(DetallePedido.tipo_comida == tipo_comida)
     if tipo_menu_id:
         consulta = consulta.filter(DetallePedido.tipo_menu_id == tipo_menu_id)
+    if condicion:
+        consulta = consulta.filter(DetallePedido.condicion == condicion,
+                                   not_(ES_RESIDENTES)) # Filtra los pedidos de residentes
 
     filas = consulta.group_by(*columnas).order_by(*columnas).all()
 
@@ -86,3 +96,18 @@ def resumen(fecha_desde, fecha_hasta, agrupar_por="dia",
         }
         for fila in filas
     ]
+
+def totales_por_condicion(**filtros):
+    """Totales regular, excepción, residentes y general (ignora agrupar_por).
+    Args: 
+        filtros: los mismos que resumen(), excepto agrupar_por (se pisa con "condicion").
+    """
+    filtros = {**filtros, "agrupar_por": "condicion"}   # pisa el agrupar_por que venga
+    metricas = ("pedidas", "autorizadas", "entregadas")
+    claves = ("regular", "excepcion", "residentes")
+
+    totales = {c: dict.fromkeys(metricas, 0) for c in claves}   # arranca todo en 0
+    for grupo in resumen(**filtros):
+        totales[grupo["grupo"]] = {m: grupo[m] for m in metricas}
+    totales["total"] = {m: sum(totales[c][m] for c in claves) for m in metricas}
+    return totales

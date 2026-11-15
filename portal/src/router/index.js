@@ -41,13 +41,25 @@ const router = createRouter({
     {
       path: '/autorizaciones',
       name: 'autorizaciones',
-      component: HomeView,
+      component: () => import('../views/AuthorizationsView.vue'),
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
       path: '/alimentacion/reportes',
       name: 'reportes',
       component: () => import('../views/ReportsView.vue'),
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
+      path: '/alimentacion/cupos',
+      name: 'cupos',
+      component: () => import('../views/QuotasView.vue'),
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
+      path: '/alimentacion/residentes',
+      name: 'almuerzos-residentes',
+      component: () => import('../views/ResidentLunchesView.vue'),
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from sqlalchemy import String, Text, DateTime, ForeignKey, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from src.core.database import BaseModel
 
@@ -11,7 +11,7 @@ class RegistroOperacion(BaseModel):
 
     __tablename__ = "registro_operaciones"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column("id_operacion", primary_key=True)
 
     # Usuario que realizó la operación
     usuario_id: Mapped[int] = mapped_column(
@@ -29,11 +29,8 @@ class RegistroOperacion(BaseModel):
     # Relaciones
     usuario: Mapped["Usuario"] = relationship(foreign_keys=[usuario_id])
 
-    # Compatibilidad con el nombre de la PK del script SQL
-    @property
-    def id_operacion(self) -> int:
-        """Devuelve el identificador de la operación."""
-        return self.id
+    # Compatibilidad con el nombre de la PK en la base de datos (tanto en queries como atributos)
+    id_operacion = synonym("id")
 
     def __repr__(self) -> str:
         """Representación legible del registro de operación."""
