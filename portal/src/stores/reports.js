@@ -3,22 +3,24 @@ import { ref, computed } from 'vue'
 import { apiClient } from '@/services/apiClient'
 
 const labelGrupo = (g) => (g && typeof g === 'object' ? g.nombre : String(g))
+const fmtFecha = (d) => d.toLocaleDateString('en-CA') // YYYY-MM-DD en hora local
 
-export const useReportsStore = defineStore('reports', () => {
-    const hoy = new Date().toISOString().slice(0, 10)
-    const hace7Dias = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)
-
-    const filtros = ref({
-        fecha_desde: hace7Dias,
-        fecha_hasta: hoy,
+const filtrosBase = () => {
+    const ahora = Date.now()
+    return {
+        fecha_desde: fmtFecha(new Date(ahora - 6 * 86400000)),
+        fecha_hasta: fmtFecha(new Date(ahora)),
         sector_id: '',
         tipo_comida: '',
         tipo_menu_id: '',
         condicion: '',
         estado: '',
         agrupar_por: 'dia',
-    })
+    }
+}
 
+export const useReportsStore = defineStore('reports', () => {
+    const filtros = ref(filtrosBase())
     const sectores = ref([])
     const tiposMenu = ref([])
     const filas = ref([])
@@ -26,7 +28,10 @@ export const useReportsStore = defineStore('reports', () => {
     const porMenu = ref([])
     const evolucion = ref([])
     const qsConsultada = ref('')
-    const periodoConsultado = ref({ desde: hace7Dias, hasta: hoy })
+    const periodoConsultado = ref({
+        desde: filtros.value.fecha_desde,
+        hasta: filtros.value.fecha_hasta,
+    })
     const kpis = ref({
         pedidas: 0,
         regulares: 0,
@@ -52,24 +57,39 @@ export const useReportsStore = defineStore('reports', () => {
         return params.toString()
     }
 
-    function mapearFilas(gruposAuth = [], gruposDeliv = []) {
-        return gruposAuth.map((g, i) => {
-            const d = gruposDeliv[i] || { entregadas: 0 }
-            return {
-                etiqueta: labelGrupo(g.grupo),
-                pedidas: g.pedidas,
-                autorizadas: g.autorizadas,
-                difAutorizacion: g.pedidas - g.autorizadas,
-                entregadas: d.entregadas,
-                noRetiradas: g.autorizadas - d.entregadas,
-            }
-        })
+    function mapearFilas(grupos = []) {
+        return grupos.map((g) => ({
+            etiqueta: labelGrupo(g.grupo),
+            pedidas: g.pedidas,
+            autorizadas: g.autorizadas,
+            difAutorizacion: g.no_autorizadas,
+            entregadas: g.entregadas,
+            noRetiradas: g.no_retiradas,
+        }))
+    }
+
+    function aplicarPreset(tipo) {
+        const hoy = fmtFecha(new Date())
+        if (tipo === 'hoy') {
+            filtros.value.fecha_desde = hoy
+            filtros.value.fecha_hasta = hoy
+        } else if (tipo === 'mes') {
+            filtros.value.fecha_desde = `${hoy.slice(0, 8)}01`
+            filtros.value.fecha_hasta = hoy
+        } else {
+            filtros.value.fecha_desde = fmtFecha(new Date(Date.now() - 6 * 86400000))
+            filtros.value.fecha_hasta = hoy
+        }
+    }
+
+    function limpiarFiltros() {
+        filtros.value = filtrosBase()
     }
 
     async function cargarCatalogos() {
         try {
             const [sec, men] = await Promise.all([
-                apiClient.get('/sectors/'),
+                apiClient.get('/sectors/?status=todos'),
                 apiClient.get('/menu-types/'),
             ])
             sectores.value = Array.isArray(sec) ? sec : []
@@ -81,66 +101,52 @@ export const useReportsStore = defineStore('reports', () => {
 
     async function consultar() {
         errorMsg.value = ''
-        if (!filtros.value.fecha_desde || !filtros.value.fecha_hasta) {
+        const { fecha_desde, fecha_hasta, agrupar_por } = filtros.value
+        if (!fecha_desde || !fecha_hasta) {
             errorMsg.value = 'Seleccioná ambas fechas para consultar.'
             return false
         }
-        if (filtros.value.fecha_hasta < filtros.value.fecha_desde) {
+        if (fecha_hasta < fecha_desde) {
             errorMsg.value = 'La fecha "Hasta" no puede ser anterior a la fecha "Desde".'
+            return false
+        }
+        if ((new Date(fecha_hasta) - new Date(fecha_desde)) / 86400000 > 366) {
+            errorMsg.value = 'El rango de fechas no puede superar los 366 días.'
             return false
         }
 
         cargando.value = true
         try {
             const qsActual = armarQuery()
-            const ag = filtros.value.agrupar_por
-
-            const [authRes, delivRes, secRes, menRes, diaAuthRes, diaDelivRes] = await Promise.all([
-                apiClient.get(`/summaries/authorizations?${qsActual}`),
-                apiClient.get(`/summaries/deliveries?${qsActual}`),
-                ag === 'sector'
+            const [mainRes, secRes, menRes, diaRes] = await Promise.all([
+                apiClient.get(`/summaries/consolidated?${qsActual}`),
+                agrupar_por === 'sector'
                     ? null
-                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'sector' })}`),
-                ag === 'menu'
+                    : apiClient.get(`/summaries/consolidated?${armarQuery({ agrupar_por: 'sector' })}`),
+                agrupar_por === 'menu'
                     ? null
-                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'menu' })}`),
-                ag === 'dia'
+                    : apiClient.get(`/summaries/consolidated?${armarQuery({ agrupar_por: 'menu' })}`),
+                agrupar_por === 'dia'
                     ? null
-                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'dia' })}`),
-                ag === 'dia'
-                    ? null
-                    : apiClient.get(`/summaries/deliveries?${armarQuery({ agrupar_por: 'dia' })}`),
+                    : apiClient.get(`/summaries/consolidated?${armarQuery({ agrupar_por: 'dia' })}`),
             ])
 
-            const cond = authRes.totales_por_condicion || {}
+            const cond = mainRes.totales_por_condicion || {}
             qsConsultada.value = qsActual
-            periodoConsultado.value = {
-                desde: filtros.value.fecha_desde,
-                hasta: filtros.value.fecha_hasta,
-            }
+            periodoConsultado.value = { desde: fecha_desde, hasta: fecha_hasta }
             kpis.value = {
-                pedidas: authRes.total_pedidas || 0,
+                pedidas: mainRes.total_pedidas || 0,
                 regulares: cond.regular?.pedidas || 0,
                 excepciones: cond.excepcion?.pedidas || 0,
                 residentes: cond.residentes?.pedidas || 0,
-                autorizadas: authRes.total_autorizadas || 0,
-                entregadas: delivRes.total_entregadas || 0,
+                autorizadas: mainRes.total_autorizadas || 0,
+                entregadas: mainRes.total_entregadas || 0,
             }
 
-            filas.value = mapearFilas(authRes.grupos, delivRes.grupos)
-            evolucion.value =
-                ag === 'dia' ? filas.value : mapearFilas(diaAuthRes.grupos, diaDelivRes.grupos)
-
-            porSector.value = ((secRes || authRes).grupos || []).map((g) => ({
-                etiqueta: labelGrupo(g.grupo),
-                pedidas: g.pedidas,
-                autorizadas: g.autorizadas,
-            }))
-            porMenu.value = ((menRes || authRes).grupos || []).map((g) => ({
-                etiqueta: labelGrupo(g.grupo),
-                pedidas: g.pedidas,
-                autorizadas: g.autorizadas,
-            }))
+            filas.value = mapearFilas(mainRes.grupos)
+            evolucion.value = agrupar_por === 'dia' ? filas.value : mapearFilas(diaRes.grupos)
+            porSector.value = agrupar_por === 'sector' ? filas.value : mapearFilas(secRes.grupos)
+            porMenu.value = agrupar_por === 'menu' ? filas.value : mapearFilas(menRes.grupos)
 
             return true
         } catch (err) {
@@ -155,8 +161,7 @@ export const useReportsStore = defineStore('reports', () => {
         errorMsg.value = ''
         if (!filas.value.length) return
         try {
-            const qsBase = qsConsultada.value || armarQuery()
-            const params = new URLSearchParams(qsBase)
+            const params = new URLSearchParams(qsConsultada.value || armarQuery())
             params.set('formato', 'csv')
             const blob = await apiClient.get(`/summaries/consolidated?${params.toString()}`)
             const url = URL.createObjectURL(blob)
@@ -184,6 +189,8 @@ export const useReportsStore = defineStore('reports', () => {
         tasaRetiro,
         cargarCatalogos,
         consultar,
+        aplicarPreset,
+        limpiarFiltros,
         exportarCSV,
     }
 })

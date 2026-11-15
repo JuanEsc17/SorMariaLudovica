@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { storeToRefs } from 'pinia'
 import Chart from 'chart.js/auto'
 import { useReportsStore } from '@/stores/reports'
@@ -25,6 +25,8 @@ const menuCanvas = ref(null)
 const lineCanvas = ref(null)
 let charts = []
 
+const menuUsaAutorizadas = computed(() => porMenu.value.some((m) => m.autorizadas > 0))
+
 function destruirGraficos() {
   charts.forEach((c) => c.destroy())
   charts = []
@@ -34,6 +36,16 @@ async function aplicarFiltros() {
   await reportsStore.consultar()
   await nextTick()
   renderCharts()
+}
+
+async function seleccionarPreset(tipo) {
+  reportsStore.aplicarPreset(tipo)
+  await aplicarFiltros()
+}
+
+async function resetearFiltros() {
+  reportsStore.limpiarFiltros()
+  await aplicarFiltros()
 }
 
 function renderCharts() {
@@ -68,6 +80,7 @@ function renderCharts() {
           datasets: [
             { label: 'Pedidas', data: porSector.value.map((s) => s.pedidas), backgroundColor: '#64748b' },
             { label: 'Autorizadas', data: porSector.value.map((s) => s.autorizadas), backgroundColor: '#14463f' },
+            { label: 'Entregadas', data: porSector.value.map((s) => s.entregadas), backgroundColor: '#10b981' },
           ],
         },
         options: { ...optsBase(), indexAxis: 'y' },
@@ -76,6 +89,7 @@ function renderCharts() {
   }
 
   if (menuCanvas.value) {
+    const porAuth = menuUsaAutorizadas.value
     charts.push(
       new Chart(menuCanvas.value, {
         type: 'doughnut',
@@ -83,7 +97,8 @@ function renderCharts() {
           labels: porMenu.value.map((m) => m.etiqueta),
           datasets: [
             {
-              data: porMenu.value.map((m) => m.autorizadas),
+              label: porAuth ? 'Autorizadas' : 'Pedidas',
+              data: porMenu.value.map((m) => (porAuth ? m.autorizadas : m.pedidas)),
               backgroundColor: ['#14463f', '#10b981', '#0ea5e9', '#f59e0b', '#6366f1', '#ec4899'],
             },
           ],
@@ -126,13 +141,18 @@ onBeforeUnmount(destruirGraficos)
         <h1>Reportes y Estadísticas</h1>
         <p>Comparativa de comidas pedidas, autorizadas y entregadas</p>
       </div>
-      <button
-        class="btn-secondary"
-        :disabled="!filas.length || cargando"
-        @click="reportsStore.exportarCSV"
-      >
-        Descargar CSV
-      </button>
+      <div class="header-actions">
+        <button class="btn-preset" :disabled="cargando" @click="seleccionarPreset('hoy')">Hoy</button>
+        <button class="btn-preset" :disabled="cargando" @click="seleccionarPreset('7d')">Últimos 7 días</button>
+        <button class="btn-preset" :disabled="cargando" @click="seleccionarPreset('mes')">Este mes</button>
+        <button
+          class="btn-secondary"
+          :disabled="!filas.length || cargando"
+          @click="reportsStore.exportarCSV"
+        >
+          Descargar CSV
+        </button>
+      </div>
     </div>
 
     <!-- Filtros -->
@@ -198,9 +218,12 @@ onBeforeUnmount(destruirGraficos)
           <option value="condicion">Condición</option>
         </select>
       </div>
-      <div class="field-action">
+      <div class="field-actions">
         <button type="submit" class="btn-primary" :disabled="cargando">
           {{ cargando ? 'Cargando...' : 'Aplicar' }}
+        </button>
+        <button type="button" class="btn-ghost" :disabled="cargando" @click="resetearFiltros">
+          Limpiar
         </button>
       </div>
     </form>
@@ -250,7 +273,7 @@ onBeforeUnmount(destruirGraficos)
           <div class="canvas-wrap"><canvas ref="sectorCanvas"></canvas></div>
         </div>
         <div class="chart-card">
-          <h3>Distribución por tipo de menú</h3>
+          <h3>Distribución por tipo de menú ({{ menuUsaAutorizadas ? 'autorizadas' : 'pedidas' }})</h3>
           <div class="canvas-wrap"><canvas ref="menuCanvas"></canvas></div>
         </div>
         <div class="chart-card">
@@ -292,6 +315,7 @@ onBeforeUnmount(destruirGraficos)
 .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .page-header h1 { margin: 0; color: #14463f; font-size: 1.5rem; }
 .page-header p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.9rem; }
+.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 
 .filters-card {
   background: #fff; padding: 1rem; border-radius: 10px;
@@ -303,13 +327,16 @@ onBeforeUnmount(destruirGraficos)
 .field input, .field select {
   padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem;
 }
+.field-actions { display: flex; gap: 0.5rem; }
 
-.btn-primary, .btn-secondary {
-  padding: 0.55rem 1rem; border-radius: 6px; font-weight: 600; cursor: pointer; border: none;
+.btn-primary, .btn-secondary, .btn-preset, .btn-ghost {
+  padding: 0.55rem 0.9rem; border-radius: 6px; font-weight: 600; cursor: pointer; border: none; font-size: 0.88rem;
 }
-.btn-primary { background: #14463f; color: #fff; width: 100%; }
+.btn-primary { background: #14463f; color: #fff; flex: 1; }
 .btn-secondary { background: #e8efec; color: #14463f; }
-.btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-preset { background: #fff; color: #14463f; border: 1px solid #cbd5e1; }
+.btn-ghost { background: #f1f5f9; color: #475569; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .alert-error { background: #fef2f2; color: #b91c1c; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid #fecaca; }
 
