@@ -8,37 +8,64 @@ export const useReportsStore = defineStore('reports', () => {
     const hoy = new Date().toISOString().slice(0, 10)
     const hace7Dias = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)
 
-    // ==========================================
-    // ESTADO (STATE)
-    // ==========================================
     const filtros = ref({
         fecha_desde: hace7Dias,
         fecha_hasta: hoy,
         sector_id: '',
         tipo_comida: '',
         tipo_menu_id: '',
+        condicion: '',
+        estado: '',
         agrupar_por: 'dia',
     })
 
     const sectores = ref([])
     const tiposMenu = ref([])
     const filas = ref([])
-    const kpis = ref({ pedidas: 0, autorizadas: 0, entregadas: 0 })
+    const porSector = ref([])
+    const porMenu = ref([])
+    const evolucion = ref([])
+    const qsConsultada = ref('')
+    const periodoConsultado = ref({ desde: hace7Dias, hasta: hoy })
+    const kpis = ref({
+        pedidas: 0,
+        regulares: 0,
+        excepciones: 0,
+        residentes: 0,
+        autorizadas: 0,
+        entregadas: 0,
+    })
     const cargando = ref(false)
     const errorMsg = ref('')
 
-    // ==========================================
-    // GETTERS (COMPUTED)
-    // ==========================================
     const tasaRetiro = computed(() =>
         kpis.value.autorizadas > 0
             ? Math.round((kpis.value.entregadas / kpis.value.autorizadas) * 100)
             : 0
     )
 
-    // ==========================================
-    // ACCIONES (ACTIONS)
-    // ==========================================
+    function armarQuery(extra = {}) {
+        const params = new URLSearchParams()
+        Object.entries({ ...filtros.value, ...extra }).forEach(([k, v]) => {
+            if (v !== '' && v !== null) params.append(k, v)
+        })
+        return params.toString()
+    }
+
+    function mapearFilas(gruposAuth = [], gruposDeliv = []) {
+        return gruposAuth.map((g, i) => {
+            const d = gruposDeliv[i] || { entregadas: 0 }
+            return {
+                etiqueta: labelGrupo(g.grupo),
+                pedidas: g.pedidas,
+                autorizadas: g.autorizadas,
+                difAutorizacion: g.pedidas - g.autorizadas,
+                entregadas: d.entregadas,
+                noRetiradas: g.autorizadas - d.entregadas,
+            }
+        })
+    }
+
     async function cargarCatalogos() {
         try {
             const [sec, men] = await Promise.all([
@@ -65,37 +92,56 @@ export const useReportsStore = defineStore('reports', () => {
 
         cargando.value = true
         try {
-            const params = new URLSearchParams()
-            Object.entries(filtros.value).forEach(([k, v]) => {
-                if (v !== '' && v !== null) params.append(k, v)
-            })
-            const qs = params.toString()
+            const qsActual = armarQuery()
+            const ag = filtros.value.agrupar_por
 
-            const [authRes, delivRes] = await Promise.all([
-                apiClient.get(`/summaries/authorizations?${qs}`),
-                apiClient.get(`/summaries/deliveries?${qs}`),
+            const [authRes, delivRes, secRes, menRes, diaAuthRes, diaDelivRes] = await Promise.all([
+                apiClient.get(`/summaries/authorizations?${qsActual}`),
+                apiClient.get(`/summaries/deliveries?${qsActual}`),
+                ag === 'sector'
+                    ? null
+                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'sector' })}`),
+                ag === 'menu'
+                    ? null
+                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'menu' })}`),
+                ag === 'dia'
+                    ? null
+                    : apiClient.get(`/summaries/authorizations?${armarQuery({ agrupar_por: 'dia' })}`),
+                ag === 'dia'
+                    ? null
+                    : apiClient.get(`/summaries/deliveries?${armarQuery({ agrupar_por: 'dia' })}`),
             ])
 
+            const cond = authRes.totales_por_condicion || {}
+            qsConsultada.value = qsActual
+            periodoConsultado.value = {
+                desde: filtros.value.fecha_desde,
+                hasta: filtros.value.fecha_hasta,
+            }
             kpis.value = {
                 pedidas: authRes.total_pedidas || 0,
+                regulares: cond.regular?.pedidas || 0,
+                excepciones: cond.excepcion?.pedidas || 0,
+                residentes: cond.residentes?.pedidas || 0,
                 autorizadas: authRes.total_autorizadas || 0,
                 entregadas: delivRes.total_entregadas || 0,
             }
 
-            const gruposAuth = authRes.grupos || []
-            const gruposDeliv = delivRes.grupos || []
+            filas.value = mapearFilas(authRes.grupos, delivRes.grupos)
+            evolucion.value =
+                ag === 'dia' ? filas.value : mapearFilas(diaAuthRes.grupos, diaDelivRes.grupos)
 
-            filas.value = gruposAuth.map((g, i) => {
-                const d = gruposDeliv[i] || { entregadas: 0 }
-                return {
-                    etiqueta: labelGrupo(g.grupo),
-                    pedidas: g.pedidas,
-                    autorizadas: g.autorizadas,
-                    difAutorizacion: g.pedidas - g.autorizadas,
-                    entregadas: d.entregadas,
-                    noRetiradas: g.autorizadas - d.entregadas,
-                }
-            })
+            porSector.value = ((secRes || authRes).grupos || []).map((g) => ({
+                etiqueta: labelGrupo(g.grupo),
+                pedidas: g.pedidas,
+                autorizadas: g.autorizadas,
+            }))
+            porMenu.value = ((menRes || authRes).grupos || []).map((g) => ({
+                etiqueta: labelGrupo(g.grupo),
+                pedidas: g.pedidas,
+                autorizadas: g.autorizadas,
+            }))
+
             return true
         } catch (err) {
             errorMsg.value = err.message || 'No se pudieron obtener los reportes.'
@@ -105,25 +151,23 @@ export const useReportsStore = defineStore('reports', () => {
         }
     }
 
-    function exportarCSV() {
+    async function exportarCSV() {
+        errorMsg.value = ''
         if (!filas.value.length) return
-        const headers = ['Grupo', 'Pedidas', 'Autorizadas', 'Dif_Autorizacion', 'Entregadas', 'No_Retiradas']
-        const rows = filas.value.map((f) => [
-            `"${f.etiqueta.replace(/"/g, '""')}"`,
-            f.pedidas,
-            f.autorizadas,
-            f.difAutorizacion,
-            f.entregadas,
-            f.noRetiradas,
-        ])
-        const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `reporte_${filtros.value.agrupar_por}_${filtros.value.fecha_desde}_${filtros.value.fecha_hasta}.csv`
-        a.click()
-        URL.revokeObjectURL(url)
+        try {
+            const qsBase = qsConsultada.value || armarQuery()
+            const params = new URLSearchParams(qsBase)
+            params.set('formato', 'csv')
+            const blob = await apiClient.get(`/summaries/consolidated?${params.toString()}`)
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `resumen_consolidado_${periodoConsultado.value.desde}_${periodoConsultado.value.hasta}.csv`
+            a.click()
+            URL.revokeObjectURL(url)
+        } catch (err) {
+            errorMsg.value = err.message || 'No se pudo exportar el CSV.'
+        }
     }
 
     return {
@@ -131,6 +175,9 @@ export const useReportsStore = defineStore('reports', () => {
         sectores,
         tiposMenu,
         filas,
+        porSector,
+        porMenu,
+        evolucion,
         kpis,
         cargando,
         errorMsg,

@@ -43,7 +43,7 @@ def _grupo(agrupar_por, valores):
 
 def resumen(fecha_desde, fecha_hasta, agrupar_por="dia",
             sector_id=None, tipo_comida=None, tipo_menu_id=None,
-             condicion=None):
+             condicion=None, estado=None):
     """
     Cuenta comidas pedidas, autorizadas y entregadas, agrupadas según `agrupar_por`.
 
@@ -83,6 +83,8 @@ def resumen(fecha_desde, fecha_hasta, agrupar_por="dia",
     if condicion:
         consulta = consulta.filter(DetallePedido.condicion == condicion,
                                    not_(ES_RESIDENTES)) # Filtra los pedidos de residentes
+    if estado:
+        consulta = consulta.filter(Pedido.estado == estado)
 
     filas = consulta.group_by(*columnas).order_by(*columnas).all()
 

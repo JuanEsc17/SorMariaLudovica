@@ -88,6 +88,8 @@ async function request(endpoint, options = {}) {
     } catch {
       responseData = null
     }
+  } else if (contentType.includes('text/csv')) {
+    responseData = await response.blob()
   }
 
   if (!response.ok) {

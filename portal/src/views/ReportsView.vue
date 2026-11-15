@@ -5,13 +5,30 @@ import Chart from 'chart.js/auto'
 import { useReportsStore } from '@/stores/reports'
 
 const reportsStore = useReportsStore()
-const { filtros, sectores, tiposMenu, filas, kpis, cargando, errorMsg, tasaRetiro } =
-  storeToRefs(reportsStore)
+const {
+  filtros,
+  sectores,
+  tiposMenu,
+  filas,
+  porSector,
+  porMenu,
+  evolucion,
+  kpis,
+  cargando,
+  errorMsg,
+  tasaRetiro,
+} = storeToRefs(reportsStore)
 
 const barCanvas = ref(null)
-const donutCanvas = ref(null)
-let barChart = null
-let donutChart = null
+const sectorCanvas = ref(null)
+const menuCanvas = ref(null)
+const lineCanvas = ref(null)
+let charts = []
+
+function destruirGraficos() {
+  charts.forEach((c) => c.destroy())
+  charts = []
+}
 
 async function aplicarFiltros() {
   await reportsStore.consultar()
@@ -20,41 +37,77 @@ async function aplicarFiltros() {
 }
 
 function renderCharts() {
-  if (barChart) barChart.destroy()
-  if (donutChart) donutChart.destroy()
+  destruirGraficos()
   if (!filas.value.length) return
 
-  const labels = filas.value.map((f) => f.etiqueta)
+  const optsBase = () => ({ responsive: true, maintainAspectRatio: false })
 
   if (barCanvas.value) {
-    barChart = new Chart(barCanvas.value, {
-      type: 'bar',
-      data: {
-        labels,
-        datasets: [
-          { label: 'Pedidas', data: filas.value.map((f) => f.pedidas), backgroundColor: '#64748b' },
-          { label: 'Autorizadas', data: filas.value.map((f) => f.autorizadas), backgroundColor: '#14463f' },
-          { label: 'Entregadas', data: filas.value.map((f) => f.entregadas), backgroundColor: '#10b981' },
-        ],
-      },
-      options: { responsive: true, maintainAspectRatio: false },
-    })
+    charts.push(
+      new Chart(barCanvas.value, {
+        type: 'bar',
+        data: {
+          labels: filas.value.map((f) => f.etiqueta),
+          datasets: [
+            { label: 'Pedidas', data: filas.value.map((f) => f.pedidas), backgroundColor: '#64748b' },
+            { label: 'Autorizadas', data: filas.value.map((f) => f.autorizadas), backgroundColor: '#14463f' },
+            { label: 'Entregadas', data: filas.value.map((f) => f.entregadas), backgroundColor: '#10b981' },
+          ],
+        },
+        options: optsBase(),
+      })
+    )
   }
 
-  if (donutCanvas.value) {
-    donutChart = new Chart(donutCanvas.value, {
-      type: 'doughnut',
-      data: {
-        labels,
-        datasets: [
-          {
-            data: filas.value.map((f) => f.autorizadas),
-            backgroundColor: ['#14463f', '#10b981', '#0ea5e9', '#f59e0b', '#6366f1', '#ec4899'],
-          },
-        ],
-      },
-      options: { responsive: true, maintainAspectRatio: false },
-    })
+  if (sectorCanvas.value) {
+    charts.push(
+      new Chart(sectorCanvas.value, {
+        type: 'bar',
+        data: {
+          labels: porSector.value.map((s) => s.etiqueta),
+          datasets: [
+            { label: 'Pedidas', data: porSector.value.map((s) => s.pedidas), backgroundColor: '#64748b' },
+            { label: 'Autorizadas', data: porSector.value.map((s) => s.autorizadas), backgroundColor: '#14463f' },
+          ],
+        },
+        options: { ...optsBase(), indexAxis: 'y' },
+      })
+    )
+  }
+
+  if (menuCanvas.value) {
+    charts.push(
+      new Chart(menuCanvas.value, {
+        type: 'doughnut',
+        data: {
+          labels: porMenu.value.map((m) => m.etiqueta),
+          datasets: [
+            {
+              data: porMenu.value.map((m) => m.autorizadas),
+              backgroundColor: ['#14463f', '#10b981', '#0ea5e9', '#f59e0b', '#6366f1', '#ec4899'],
+            },
+          ],
+        },
+        options: optsBase(),
+      })
+    )
+  }
+
+  if (lineCanvas.value) {
+    charts.push(
+      new Chart(lineCanvas.value, {
+        type: 'line',
+        data: {
+          labels: evolucion.value.map((e) => e.etiqueta),
+          datasets: [
+            { label: 'Pedidas', data: evolucion.value.map((e) => e.pedidas), borderColor: '#64748b', tension: 0.25 },
+            { label: 'Autorizadas', data: evolucion.value.map((e) => e.autorizadas), borderColor: '#14463f', tension: 0.25 },
+            { label: 'Entregadas', data: evolucion.value.map((e) => e.entregadas), borderColor: '#10b981', tension: 0.25 },
+          ],
+        },
+        options: optsBase(),
+      })
+    )
   }
 }
 
@@ -63,10 +116,7 @@ onMounted(async () => {
   await aplicarFiltros()
 })
 
-onBeforeUnmount(() => {
-  if (barChart) barChart.destroy()
-  if (donutChart) donutChart.destroy()
-})
+onBeforeUnmount(destruirGraficos)
 </script>
 
 <template>
@@ -120,6 +170,23 @@ onBeforeUnmount(() => {
         </select>
       </div>
       <div class="field">
+        <label>Condición</label>
+        <select v-model="filtros.condicion">
+          <option value="">Todas</option>
+          <option value="regular">Regular</option>
+          <option value="excepcion">Excepción</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Estado</label>
+        <select v-model="filtros.estado">
+          <option value="">Todos</option>
+          <option value="confirmado">Pendiente / Confirmado</option>
+          <option value="autorizado">Autorizado</option>
+          <option value="rechazado">Rechazado</option>
+        </select>
+      </div>
+      <div class="field">
         <label>Agrupar por</label>
         <select v-model="filtros.agrupar_por">
           <option value="dia">Día</option>
@@ -128,6 +195,7 @@ onBeforeUnmount(() => {
           <option value="sector">Sector</option>
           <option value="comida">Tipo de Comida</option>
           <option value="menu">Tipo de Menú</option>
+          <option value="condicion">Condición</option>
         </select>
       </div>
       <div class="field-action">
@@ -145,6 +213,7 @@ onBeforeUnmount(() => {
       <div class="kpi-card">
         <span class="kpi-label">Total Pedidas</span>
         <strong class="kpi-value">{{ kpis.pedidas }}</strong>
+        <small>Reg: {{ kpis.regulares }} · Exc: {{ kpis.excepciones }} · Res: {{ kpis.residentes }}</small>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">Total Autorizadas</span>
@@ -177,8 +246,16 @@ onBeforeUnmount(() => {
           <div class="canvas-wrap"><canvas ref="barCanvas"></canvas></div>
         </div>
         <div class="chart-card">
-          <h3>Distribución de Autorizadas</h3>
-          <div class="canvas-wrap"><canvas ref="donutCanvas"></canvas></div>
+          <h3>Distribución por sector</h3>
+          <div class="canvas-wrap"><canvas ref="sectorCanvas"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Distribución por tipo de menú</h3>
+          <div class="canvas-wrap"><canvas ref="menuCanvas"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Evolución diaria del período</h3>
+          <div class="canvas-wrap"><canvas ref="lineCanvas"></canvas></div>
         </div>
       </div>
 
@@ -246,7 +323,7 @@ onBeforeUnmount(() => {
 .kpi-value { font-size: 1.6rem; color: #0f172a; }
 .kpi-card small { color: #64748b; font-size: 0.78rem; }
 
-.charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; }
 .chart-card { background: #fff; padding: 1rem; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
 .chart-card h3 { margin: 0 0 0.75rem; font-size: 1rem; color: #14463f; text-transform: capitalize; }
 .canvas-wrap { position: relative; height: 260px; }
