@@ -343,4 +343,16 @@ function irAModoIndividual() {
     display: grid; 
     gap: 1rem; 
     }
+
+
+@media (min-width: 768px) and (max-width: 1024px) {   /* tablet */
+  .columnas { grid-template-columns: 1fr 1fr; }
+  .kiosco { padding: 0.75rem; }
+}
+@media (max-width: 767px) {                           /* móvil */
+  .columnas { grid-template-columns: 1fr; }
+  .kiosco-header { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .header-derecha { flex-wrap: wrap; }
+  .kiosco { padding: 0.5rem; }
+}
 </style>
