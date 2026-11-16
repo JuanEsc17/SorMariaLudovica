@@ -12,6 +12,8 @@ from src.core.seeds.config import seed_config
 from src.core.seeds.catalogos import seed_catalogos
 
 from src.core.seeds.comidas_autorizadas import seed_comidas_autorizadas
+from src.core.seeds.personas_extra import seed_personas_extra
+
 
 
 
@@ -42,6 +44,7 @@ def run_seed(con_demo=False):
         # 6. Datos de prueba (solo con --demo)
         if con_demo:
             seed_comidas_autorizadas()
+            seed_personas_extra()
 
         print("=========================================")
         print("  SEED COMPLETADO CON ÉXITO             ")

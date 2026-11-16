@@ -39,7 +39,20 @@ export const useConfigStore = defineStore('config', () => {
         }
         return null // Fuera de horario de comedor
     })
+    // Recibe una fecha y devuelve la comida en curso según los horarios configurados.
+    // Si está fuera de horario, devuelve la próxima del día; después de la cena, la cena.
+    function comidaSegunHora(fecha = new Date()) {
+        const hh = String(fecha.getHours()).padStart(2, '0')
+        const mm = String(fecha.getMinutes()).padStart(2, '0')
+        const hora = `${hh}:${mm}`
+        const entradas = Object.entries(horariosComida.value)
 
+        const enCurso = entradas.find(([, r]) => hora >= r.inicio && hora <= r.fin)
+        if (enCurso) return enCurso[0]
+
+        const proxima = entradas.find(([, r]) => hora < r.inicio)
+        return proxima ? proxima[0] : entradas[entradas.length - 1][0]
+    }
     // ==========================================
     // ACCIONES (ACTIONS)
     // ==========================================
@@ -89,6 +102,7 @@ export const useConfigStore = defineStore('config', () => {
         // Getters
         isMaintenance,
         comidaActual,
+        comidaSegunHora,
         // Acciones
         fetchConfig
     }
