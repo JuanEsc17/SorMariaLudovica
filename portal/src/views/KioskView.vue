@@ -16,6 +16,8 @@ const router = useRouter()
 const authStore = useAuthStore()
 const { ahora } = useClock()
 
+import DeliveryPanel from '@/components/kiosk/DeliveryPanel.vue'
+
 // Comida automática: cada vez que cambia la hora, si el usuario no eligió una a mano,
 // se pone la que corresponde según los horarios. `immediate` la calcula al entrar.
 watch(ahora, (fecha) => {
@@ -53,15 +55,18 @@ async function cerrarSesion() {
 
 const modoRetiro = ref('individual')  //individual | Sector
 
-function irAModoSector(){
+function irAModoSector() {
   modoRetiro.value = 'sector'
   kiosk.limpiarTexto()
+  kiosk.vaciarRetiro()
   kiosk.cargarSectores()
 }
 function irAModoIndividual() {
   modoRetiro.value = 'individual'
   kiosk.limpiarTexto()
+  kiosk.vaciarRetiro()
 }
+
 
 </script>
 
@@ -79,28 +84,30 @@ function irAModoIndividual() {
       </div>
     </header>
 
-    <main class="kiosco-main">
-<div class="barra">
-  <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
-
-  <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
-    <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
-      👤 Persona individual
-    </button>
-    <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
-      👥 Grupo por sector
-    </button>
+<main class="kiosco-main">
+  <!-- Fila 1: comidas + modo de retiro -->
+  <div class="barra">
+    <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
+    <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
+      <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
+        👤 Persona individual
+      </button>
+      <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
+        👥 Grupo por sector
+      </button>
+    </div>
   </div>
-</div>
-          <template v-if="modoRetiro === 'individual'">
 
-              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
-                      @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
-              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
-                      @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
-
-          
-
+  <!-- Fila 2: búsqueda (izq) + retiro (der) -->
+  <div class="columnas">
+    <section class="panel">
+      <template v-if="modoRetiro === 'individual'">
+        <div class="modos">
+          <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
+                  @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
+          <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
+                  @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
+        </div>
               <input
                 class="campo"
                 :value="kiosk.texto"
@@ -146,14 +153,17 @@ function irAModoIndividual() {
             No se encontraron personas con comidas autorizadas hoy.
           </p>
 
-          <PersonCard
-            v-for="item in kiosk.resultados"
-            :key="item.persona.id"
-            :item="item"
-            :comida="kiosk.comida"
-
-          />
-
+            <PersonCard
+              v-for="item in kiosk.resultados"
+              :key="item.persona.id"
+              :item="item"
+              :comida="kiosk.comida"
+              :seleccionada="kiosk.estaSeleccionada(item.persona.id)"
+              @agregar="kiosk.agregarPersona"
+            />
+          </section>
+          <DeliveryPanel :conectado="true" />
+          </div>
     </main>
   </div>
 </template>
@@ -174,7 +184,11 @@ function irAModoIndividual() {
 }
 .titulo { font-size: 1.3rem; margin: 0; }
 .subtitulo { margin: 0; color: #666; }
-.header-derecha { display: flex; gap: 0.75rem; align-items: center; }
+.header-derecha { 
+  display: flex; 
+  gap: 0.75rem; 
+  align-items: center; 
+  }
 .chip {
   background: #fff;
   border: 1px solid #ddd;
@@ -279,4 +293,10 @@ function irAModoIndividual() {
   background: #2f6f68; 
   color: #fff; 
   }
+  .columnas { 
+    display: grid; 
+    grid-template-columns: 3fr 2fr; 
+    gap: 1rem; 
+    align-items: start; 
+    }
 </style>
