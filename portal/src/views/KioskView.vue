@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch, ref, onMounted } from 'vue'
+import { computed, watch, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClock } from '@/composables/useClock'
@@ -16,6 +16,8 @@ import DeliveryPanel from '@/components/kiosk/DeliveryPanel.vue'
 import RecentDeliveries from '@/components/kiosk/RecentDeliveries.vue'
 import DaySummary from '@/components/kiosk/DaySummary.vue'
 
+import { useInactivity } from '@/composables/useInactivity'
+
 const configStore = useConfigStore()
 const kiosk = useKioskStore()
 const router = useRouter()
@@ -28,6 +30,16 @@ function verResumen() {
   vista.value = 'resumen'
   kiosk.cargarResumen()
 }
+// 60 s sin actividad: se descarta la operación en curso.
+useInactivity(() => kiosk.reiniciar(), 60000)
+
+// Después de una entrega exitosa: se deja ver la confirmación 5 s y se vuelve al inicio.
+let timerExito = null
+watch(() => kiosk.mensajeExito, (msg) => {
+  clearTimeout(timerExito)
+  if (msg) timerExito = setTimeout(() => kiosk.reiniciar(), 5000)
+})
+onUnmounted(() => clearTimeout(timerExito))
 
 onMounted(() => {
   kiosk.cargarRecientes()
@@ -129,7 +141,7 @@ function irAModoIndividual() {
                   @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
           <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
                   @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
-        </div>
+          </div>
               <input
                 class="campo"
                 :value="kiosk.texto"
@@ -183,15 +195,14 @@ function irAModoIndividual() {
               :seleccionada="kiosk.estaSeleccionada(item.persona.id)"
               @agregar="kiosk.agregarPersona"
             />
-        </section>
+    </section>
 
         <div class="columna-derecha">  
             <DeliveryPanel :conectado="true" />
             <RecentDeliveries :entregas="kiosk.entregasRecientes" />
         </div>
-    </div>
-  </template>
-
+      </div>
+</template>
   <DaySummary v-else :resumen="kiosk.resumenDia" />   
 </main>
   </div> 

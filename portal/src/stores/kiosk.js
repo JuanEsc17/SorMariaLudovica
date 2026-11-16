@@ -229,7 +229,6 @@ function elegirResponsableTercero() {
         await apiClient.post('/deliveries', armarCuerpo())
         const n = seleccionadas.value.length
         mensajeExito.value = `Entrega registrada: ${comida.value} para ${n} persona${n > 1 ? 's' : ''}.`
-        setTimeout(() => { mensajeExito.value = '' }, 5000)   // se va a los 5 segundos
         vaciarRetiro()
         resultados.value = []
         cargarRecientes()                        
@@ -265,6 +264,21 @@ function elegirResponsableTercero() {
         if (error instanceof ApiError) return error.message // error que devolvio la api
         return 'Error de conexión. Intenta nuevamente.'
     }
+
+    // Deja el kiosco como recién abierto: sin datos de la persona anterior.
+    function reiniciar() {
+    texto.value = ''
+    resultados.value = []
+    busquedaHecha.value = false
+    errorBusqueda.value = ''
+    seleccionadas.value = []
+    responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
+    mensajeExito.value = ''
+    mensajeError.value = ''
+    sectorId.value = null
+    comidaManual.value = false   // vuelve a la comida según el horario
+    }
+
     return {
         comida,
         comidaManual,
@@ -309,5 +323,7 @@ function elegirResponsableTercero() {
         entregasRecientes,
         cargarResumen,
         resumenDia,
+        reiniciar,
+   
     }
 })
