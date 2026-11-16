@@ -1452,6 +1452,21 @@ onMounted(async () => {
 /* ==========================================
    RESPONSIVE DESIGN (< 767px, 768px-1024px)
    ========================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .info-banner {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .date-controls-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .residents-table-wrapper,
+  .omitted-table-wrapper {
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 767px) {
   .page-header {
     flex-direction: column;

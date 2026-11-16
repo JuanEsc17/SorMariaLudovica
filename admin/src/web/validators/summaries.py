@@ -2,6 +2,7 @@
 from datetime import date
 
 from src.core.models.DetallePedido import CondicionEnum
+from src.core.models.Pedido import EstadoPedidoEnum
 from src.web.validators.authorized_meals import validar_rango
 from src.web.validators.deliveries import entero_positivo, filtros_comunes
 
@@ -9,6 +10,7 @@ AGRUPAMIENTOS = ["dia", "semana", "mes", "sector", "comida", "menu", "condicion"
 MAX_DIAS_RANGO = 366
 
 CONDICIONES = ["regular", "excepcion", "todas"]
+ESTADOS_PEDIDO = [e.value for e in EstadoPedidoEnum]
 
 def validar_filtros_resumen(args, exportar=False):
     """
@@ -52,7 +54,16 @@ def validar_filtros_resumen(args, exportar=False):
             )
         elif condicion != "todas":  # "todas" = sin filtro
             filtros["condicion"] = CondicionEnum(condicion)
-    
+
+    estado = (args.get("estado") or "").strip().lower()
+    if estado:
+        if estado in ESTADOS_PEDIDO:
+            filtros["estado"] = EstadoPedidoEnum(estado)
+        else:
+            errores["estado"] = (
+                f"Estado inválido. Valores permitidos: {', '.join(ESTADOS_PEDIDO)}."
+            )
+
     agrupar_por = (args.get("agrupar_por") or "dia").strip().lower()
     if agrupar_por in AGRUPAMIENTOS:
         filtros["agrupar_por"] = agrupar_por

@@ -17,6 +17,8 @@ def index():
         mantenimiento=AjusteService.mantenimiento_activo(),
         mensaje=AjusteService.mensaje_mantenimiento(),
         max_items=MAX_ITEMS_POR_PAGINA,
+        horario_corte=AjusteService.horario_corte(),
+        horarios_comida=AjusteService.horarios_comida()
     )
 
 
@@ -43,4 +45,32 @@ def actualizar_mantenimiento():
     )
     flash("Configuración de mantenimiento guardada." if ok else error,
             "success" if ok else "danger")
+    return redirect(url_for("ajustes.index"))
+
+@bp.post("/horarios")
+@permission_required("setting_update")
+def actualizar_horarios():
+    """Guarda el horario de corte y las franjas horarias de cada comida."""
+    ok_corte, err_corte = AjusteService.guardar_horario_corte(
+        request.form.get("horario_corte")
+    )
+    if not ok_corte:
+        flash(err_corte, "danger")
+        return redirect(url_for("ajustes.index"))
+    comidas = {
+        c: {
+            "inicio": request.form.get(f"{c}_inicio"),
+            "fin": request.form.get(f"{c}_fin"),
+        }
+        for c in ("desayuno", "almuerzo", "merienda", "cena")
+    }
+    ok_comidas, err_comidas = AjusteService.guardar_horarios_comida(comidas)
+    if ok_comidas:
+        current_app.logger.info("Horarios de corte y comidas actualizados.")
+    else:
+        current_app.logger.warning("Error al actualizar horarios: %s", err_comidas)
+    flash(
+        "Horarios guardados correctamente." if ok_comidas else err_comidas,
+        "success" if ok_comidas else "danger",
+    )
     return redirect(url_for("ajustes.index"))
