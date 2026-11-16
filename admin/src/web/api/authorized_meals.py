@@ -9,6 +9,7 @@ from src.web.decorators.auth import SERVICIO_ALIMENTACION, api_permiso_requerido
 from src.web.helpers.csv_export import respuesta_csv
 from src.web.validators.authorized_meals import (validar_fecha_persona, validar_filtros,
                                                  validar_formato)
+from datetime import date
 
 
 bp = Blueprint("authorized_meals", __name__)
@@ -23,7 +24,7 @@ def _fila_csv(item):
     """Convierte una persona agrupada en una fila del CSV."""
     persona = item["persona"]
     return [
-        item["fecha"], #devuelve fecha en el csv  xq sino no sabes de que dia es cada fila 
+        date.fromisoformat(item["fecha"]).strftime("%d/%m/%Y"), #devuelve fecha en el csv  xq sino no sabes de que dia es cada fila 
         f"{persona['apellido']}, {persona['nombre']}",
         persona["dni"],
         item["sector"],
