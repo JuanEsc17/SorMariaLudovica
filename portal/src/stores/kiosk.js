@@ -25,6 +25,9 @@ export const useKioskStore = defineStore('kiosk', () => {
     const mensajeExito = ref('')
     const mensajeError = ref('')
 
+    //para mostrar las ultimas entregas 
+    const entregasRecientes = ref([])
+    const resumenDia = ref(null)
 
     // ==========================================
     // GETTERS (PROPIEDADES COMPUTADAS)
@@ -229,7 +232,7 @@ function elegirResponsableTercero() {
         setTimeout(() => { mensajeExito.value = '' }, 5000)   // se va a los 5 segundos
         vaciarRetiro()
         resultados.value = []
-        //cargarRecientes()                        
+        cargarRecientes()                        
     } catch (err) {
         // 409: el back ya arma "Ya retiraron almuerzo del ...: Pérez, Ana" (qué persona y qué comida).
         // 400: datos inválidos / sin autorización / DNI de tercero registrado.
@@ -237,6 +240,25 @@ function elegirResponsableTercero() {
     } finally {
         enviando.value = false
     }
+    }
+
+    // Entregas de hoy de la comida en curso (el Comedor ve las del día por defecto).
+    async function cargarRecientes() {
+        try {
+            const data = await apiClient.get(`/deliveries?${new URLSearchParams({ tipo_comida: comida.value })}`)
+            entregasRecientes.value = data.items
+        } catch {
+            // si falla, se mantiene la lista anterior; el banner de conexión avisa
+        }
+    }
+
+    // Totales autorizados vs. entregados del día, por comida y tipo de menú.
+    async function cargarResumen() {
+        try {
+            resumenDia.value = await apiClient.get('/deliveries/summary')
+        } catch (err) {
+            mensajeError.value = mensajeDeError(err)
+        }
     }
 
     function mensajeDeError(error) {
@@ -283,6 +305,9 @@ function elegirResponsableTercero() {
         mensajeExito,
         mensajeError,
         vaciarRetiro,
-        //cargarRecientes,
+        cargarRecientes,
+        entregasRecientes,
+        cargarResumen,
+        resumenDia,
     }
 })

@@ -1,14 +1,20 @@
 <script setup>
-import { computed, watch, ref } from 'vue'
+import { computed, watch, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClock } from '@/composables/useClock'
 //
 import { useConfigStore } from '@/stores/config'
 import { useKioskStore } from '@/stores/kiosk'
+
 import MealSelector from '@/components/kiosk/MealSelector.vue'
 import NumericKeypad from '@/components/kiosk/NumericKeypad.vue'
 import PersonCard from '@/components/kiosk/PersonCard.vue'
+
+import DeliveryPanel from '@/components/kiosk/DeliveryPanel.vue'
+
+import RecentDeliveries from '@/components/kiosk/RecentDeliveries.vue'
+import DaySummary from '@/components/kiosk/DaySummary.vue'
 
 const configStore = useConfigStore()
 const kiosk = useKioskStore()
@@ -16,7 +22,20 @@ const router = useRouter()
 const authStore = useAuthStore()
 const { ahora } = useClock()
 
-import DeliveryPanel from '@/components/kiosk/DeliveryPanel.vue'
+const vista = ref('entrega')   // 'entrega' | 'resumen'
+
+function verResumen() {
+  vista.value = 'resumen'
+  kiosk.cargarResumen()
+}
+
+onMounted(() => {
+  kiosk.cargarRecientes()
+})
+//si cambia la comida a mano o por horario recargar las entregas de ese turno
+watch(() => kiosk.comida, () => {
+  kiosk.cargarRecientes()
+})
 
 // Comida automática: cada vez que cambia la hora, si el usuario no eligió una a mano,
 // se pone la que corresponde según los horarios. `immediate` la calcula al entrar.
@@ -83,10 +102,13 @@ function irAModoIndividual() {
         <button class="btn-salir" @click="cerrarSesion">Cerrar sesión</button>
       </div>
     </header>
-
+    <div class="modos">
+      <button class="btn-modo" :class="{ activo: vista === 'entrega' }" @click="vista = 'entrega'">Entrega</button>
+      <button class="btn-modo" :class="{ activo: vista === 'resumen' }" @click="verResumen">Resumen del día</button>
+    </div>
 <main class="kiosco-main">
-  <!-- Fila 1: comidas + modo de retiro -->
-  <div class="barra">
+  <template v-if="vista === 'entrega'">          <!-- NUEVO: abre la pestaña Entrega -->
+    <div class="barra">
     <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
     <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
       <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
@@ -161,12 +183,19 @@ function irAModoIndividual() {
               :seleccionada="kiosk.estaSeleccionada(item.persona.id)"
               @agregar="kiosk.agregarPersona"
             />
-          </section>
-          <DeliveryPanel :conectado="true" />
-          </div>
-    </main>
-  </div>
-</template>
+        </section>
+
+        <div class="columna-derecha">  
+            <DeliveryPanel :conectado="true" />
+            <RecentDeliveries :entregas="kiosk.entregasRecientes" />
+        </div>
+    </div>
+  </template>
+
+  <DaySummary v-else :resumen="kiosk.resumenDia" />   
+</main>
+  </div> 
+</template> 
 
 <style scoped>
 .kiosco {
@@ -293,10 +322,14 @@ function irAModoIndividual() {
   background: #2f6f68; 
   color: #fff; 
   }
-  .columnas { 
+.columnas { 
     display: grid; 
     grid-template-columns: 3fr 2fr; 
     gap: 1rem; 
     align-items: start; 
+    }
+.columna-derecha { 
+    display: grid; 
+    gap: 1rem; 
     }
 </style>
