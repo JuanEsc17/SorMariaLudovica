@@ -118,6 +118,13 @@ router.beforeEach(async (to, from, next) => {
     if (authStore.userRole === 'Administrador') {
       return next({ path: '/unauthorized' })
     }
+        // La raíz ('/' o rutas inexistentes que caen en el comodín) lleva a la pantalla inicial del rol
+    if (to.path === '/') {
+      const inicial = authStore.getRutaInicialPorRol()
+      if (inicial !== '/') {
+        return next({ path: inicial, replace: true })
+      }
+    }
     if (to.meta.roles && to.meta.roles.length > 0) {
       if (!to.meta.roles.includes(authStore.userRole)) {
         return next({ path: '/unauthorized' })
