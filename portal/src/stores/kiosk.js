@@ -15,6 +15,12 @@ export const useKioskStore = defineStore('kiosk', () => {
     const buscando = ref(false) // true mientras se hace la búsqueda
     const busquedaHecha = ref(false) // para mostrar no se encontraron despues de buscar)
     const errorBusqueda = ref('')
+
+    const seleccionadas = ref([])       // items agregados al retiro
+    const sectores = ref([])
+    const sectorId = ref(null)
+
+
     // ==========================================
     // GETTERS (PROPIEDADES COMPUTADAS)
     // ==========================================
@@ -25,10 +31,60 @@ export const useKioskStore = defineStore('kiosk', () => {
     // ==========================================
     // ACCIONES (ACTIONS)
     // ==========================================
-    function cambiarComida(nueva, manual = true){
+
+    function estaSeleccionada(personaId) {
+        return seleccionadas.value.some((item) => item.persona.id === personaId)
+    }
+
+    function agregarPersona(item) {
+        if (!estaSeleccionada(item.persona.id)) {
+            seleccionadas.value.push(item)
+        }
+        if(item.comidas[comida.value] !== 'pendiente')return
+    }
+
+    function quitarPersona(personaId) {
+        seleccionadas.value = seleccionadas.value.filter((i) => i.persona.id !== personaId)
+        // Si la persona es el responsable, se elimina
+        //if (responsable.value.personaId === personaId) responsable.value.personaId = null en comentario porque todavia no lo uso
+    }
+
+    async function cargarSectores() {
+        if (sectores.value.length) return               // ya cargados
+        try {
+            sectores.value = await apiClient.get('/sectors/')
+        } catch (err) {
+            errorBusqueda.value = mensajeDeError(err)
+        }
+    }
+// Personas del sector con la comida en curso PENDIENTE.
+    async function buscarPorSector(id) {
+        sectorId.value = id
+        buscando.value = true
+        errorBusqueda.value = ''
+        try {
+            const items = await traerTodasLasPaginas({ sector_id: id, tipo_comida: comida.value })
+            resultados.value = items.filter((i) => i.comidas[comida.value] === 'pendiente')
+            busquedaHecha.value = true
+        } catch (err) {
+            errorBusqueda.value = mensajeDeError(err)
+        } finally {
+            buscando.value = false
+        }
+    }
+
+    function seleccionarTodos() {
+        resultados.value.forEach(agregarPersona)
+    }
+
+
+    function cambiarComida(nueva, manual = true) {
         if (nueva === comida.value) return
         comida.value = nueva
         comidaManual.value = manual
+        seleccionadas.value = []   // lo seleccionado era para la otra comida
+        resultados.value = []
+        busquedaHecha.value = false
     }
     function cambiarModo(modo){
         modoBusqueda.value = modo
@@ -111,5 +167,14 @@ export const useKioskStore = defineStore('kiosk', () => {
         buscar,
         traerTodasLasPaginas,
         mensajeDeError,
+        estaSeleccionada,
+        agregarPersona,
+        quitarPersona,
+        cargarSectores,
+        buscarPorSector,
+        seleccionarTodos,
+        seleccionadas,
+        sectores,
+        sectorId,
     }
 })

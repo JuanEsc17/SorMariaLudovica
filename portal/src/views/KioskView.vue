@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClock } from '@/composables/useClock'
@@ -50,6 +50,19 @@ async function cerrarSesion() {
   await authStore.logout()
   router.push('/login')
 }
+
+const modoRetiro = ref('individual')  //individual | Sector
+
+function irAModoSector(){
+  modoRetiro.value = 'sector'
+  kiosk.limpiarTexto()
+  kiosk.cargarSectores()
+}
+function irAModoIndividual() {
+  modoRetiro.value = 'individual'
+  kiosk.limpiarTexto()
+}
+
 </script>
 
 <template>
@@ -67,41 +80,66 @@ async function cerrarSesion() {
     </header>
 
     <main class="kiosco-main">
-      <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
+<div class="barra">
+  <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
 
-        <section class="panel">
-          <div class="modos">
-            <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
-                    @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
-            <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
-                    @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
-          </div>
+  <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
+    <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
+      👤 Persona individual
+    </button>
+    <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
+      👥 Grupo por sector
+    </button>
+  </div>
+</div>
+          <template v-if="modoRetiro === 'individual'">
 
-          <input
-            class="campo"
-            :value="kiosk.texto"
-            :readonly="kiosk.modoBusqueda === 'dni'"
-            :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
-            :placeholder="kiosk.modoBusqueda === 'dni' ? 'DNI (7 u 8 dígitos)' : 'Nombre o apellido'"
-            :aria-invalid="Boolean(kiosk.validacion.error)"
-            autocomplete="off"
-            @input="alEscribir"
-            @keyup.enter="kiosk.buscar()"
-          />
-          <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" class="error" role="alert">
-            ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
-          </p>
+              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
+                      @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
+              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
+                      @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
 
-          <NumericKeypad
-            v-if="kiosk.modoBusqueda === 'dni'"
-            :puede-buscar="kiosk.validacion.valido && !kiosk.buscando"
-            @digito="kiosk.agregarDigito"
-            @borrar="kiosk.borrarDigito"
-            @limpiar="kiosk.limpiarTexto"
-            @buscar="kiosk.buscar"
-          />
-          <button v-else class="btn-buscar" :disabled="!kiosk.validacion.valido || kiosk.buscando"
-                  @click="kiosk.buscar()">Buscar</button>
+          
+
+              <input
+                class="campo"
+                :value="kiosk.texto"
+                :readonly="kiosk.modoBusqueda === 'dni'"
+                :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
+                :placeholder="kiosk.modoBusqueda === 'dni' ? 'DNI (7 u 8 dígitos)' : 'Nombre o apellido'"
+                :aria-invalid="Boolean(kiosk.validacion.error)"
+                autocomplete="off"
+                @input="alEscribir"
+                @keyup.enter="kiosk.buscar()"
+              />
+              <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" class="error" role="alert">
+                ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
+              </p>
+
+              <NumericKeypad
+                v-if="kiosk.modoBusqueda === 'dni'"
+                :puede-buscar="kiosk.validacion.valido && !kiosk.buscando"
+                @digito="kiosk.agregarDigito"
+                @borrar="kiosk.borrarDigito"
+                @limpiar="kiosk.limpiarTexto"
+                @buscar="kiosk.buscar"
+              />
+              <button v-else class="btn-buscar" :disabled="!kiosk.validacion.valido || kiosk.buscando"
+                      @click="kiosk.buscar()">Buscar</button>
+          </template>
+
+            <template v-else>
+              <p class="ayuda">Elegí el sector. Se listan las personas con {{ kiosk.comida }} pendiente.</p>
+              <div class="sectores">
+                <button v-for="s in kiosk.sectores" :key="s.id" class="btn-modo"
+                        :class="{ activo: kiosk.sectorId === s.id }" @click="kiosk.buscarPorSector(s.id)">
+                  {{ s.nombre }}
+                </button>
+              </div>
+              <button v-if="kiosk.resultados.length" class="btn-buscar" @click="kiosk.seleccionarTodos()">
+                Seleccionar todos ({{ kiosk.resultados.length }})
+              </button>
+            </template>
 
           <p v-if="kiosk.buscando">Buscando…</p>
           <p v-else-if="kiosk.busquedaHecha && !kiosk.resultados.length">
@@ -115,7 +153,7 @@ async function cerrarSesion() {
             :comida="kiosk.comida"
 
           />
-        </section>
+
     </main>
   </div>
 </template>
@@ -208,4 +246,37 @@ async function cerrarSesion() {
 .btn-buscar:disabled { 
   background: #a9c3c0; 
 }
+.sectores { 
+  display: grid; 
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); 
+  gap: 0.5rem; 
+}
+.barra { 
+  display: flex; 
+  flex-wrap: wrap; 
+  gap: 1rem; 
+  align-items: center; 
+  }
+.selector-retiro {
+  display: inline-flex; 
+  gap: 0.5rem; 
+  background: #fff; 
+  padding: 0.4rem;
+  border-radius: 12px; 
+  border: 1px solid #ddd;
+}
+.btn-retiro {
+  min-height: 52px; 
+  min-width: 150px; 
+  border: none; 
+  border-radius: 10px;
+  background: transparent; 
+  font-size: 1.05rem; 
+  font-weight: 600; 
+  cursor: pointer;
+}
+.btn-retiro.activo { 
+  background: #2f6f68; 
+  color: #fff; 
+  }
 </style>
