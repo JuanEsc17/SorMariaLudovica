@@ -5,6 +5,8 @@ import RequestParamsCard from '@/components/requests/RequestParamsCard.vue'
 import QuotasSummaryGrid from '@/components/requests/QuotasSummaryGrid.vue'
 import PersonnelOrderTable from '@/components/requests/PersonnelOrderTable.vue'
 import IncorporatePersonnelModal from '@/components/requests/IncorporatePersonnelModal.vue'
+import EditPersonnelModal from '@/components/requests/EditPersonnelModal.vue'
+import DeletePersonnelModal from '@/components/requests/DeletePersonnelModal.vue'
 import OrderSuccessModal from '@/components/requests/OrderSuccessModal.vue'
 
 const {
@@ -34,6 +36,8 @@ const {
   toggleColumnMeal,
   togglePersonAllMeals,
   addPersonToOrderList,
+  updatePersonInOrderList,
+  removePersonFromOrderList,
   resetSelectedMeals,
   handleCloseSuccessModal,
   handleStartNewOrder,
@@ -41,9 +45,35 @@ const {
   submitRequest,
 } = useRequestOrder()
 
-// Control visual del modal de incorporar personal
+// Control visual de modales de personal
 const showPersonnelModal = ref(false)
+const personToEdit = ref(null)
+const personToDelete = ref(null)
+const personnelFeedbackMsg = ref(null)
+
 const existingPersonnelIds = computed(() => personnelList.value.map((p) => p.id))
+
+function showFeedback(message) {
+  personnelFeedbackMsg.value = message
+  setTimeout(() => {
+    personnelFeedbackMsg.value = null
+  }, 5000)
+}
+
+function handlePersonUpdated(updatedData) {
+  updatePersonInOrderList(updatedData)
+  showFeedback(`Datos de ${updatedData.apellido}, ${updatedData.nombre} actualizados correctamente.`)
+}
+
+function handlePersonDeleted({ id, message }) {
+  removePersonFromOrderList(id)
+  showFeedback(message)
+}
+
+function handleRemoveResident(personId) {
+  removePersonFromOrderList(personId)
+  showFeedback('Residente quitado de la lista del pedido actual.')
+}
 
 onMounted(() => {
   loadInitialData()
@@ -116,12 +146,17 @@ onMounted(() => {
         :get-item-status="getItemStatus"
         :is-submitting="isSubmitting"
         :submit-error="submitError"
+        :personnel-feedback-msg="personnelFeedbackMsg"
         @open-modal="showPersonnelModal = true"
         @toggle-col="toggleColumnMeal"
         @toggle-row="togglePersonAllMeals"
+        @edit-person="personToEdit = $event"
+        @delete-person="personToDelete = $event"
+        @remove-resident="handleRemoveResident"
         @reset-meals="resetSelectedMeals"
         @submit="submitRequest"
         @dismiss-error="submitError = null"
+        @dismiss-feedback="personnelFeedbackMsg = null"
       />
     </template>
 
@@ -134,6 +169,26 @@ onMounted(() => {
       v-model:personnel-types="personnelTypes"
       @close="showPersonnelModal = false"
       @add-person="addPersonToOrderList"
+    />
+
+    <!-- MODAL DE EDICIÓN DE PERSONAL FIJO -->
+    <EditPersonnelModal
+      :show="Boolean(personToEdit)"
+      :person="personToEdit"
+      :sector-name="sectorName"
+      v-model:menu-types="menuTypes"
+      v-model:personnel-types="personnelTypes"
+      @close="personToEdit = null"
+      @updated="handlePersonUpdated"
+    />
+
+    <!-- MODAL DE BAJA DE PERSONAL FIJO -->
+    <DeletePersonnelModal
+      :show="Boolean(personToDelete)"
+      :person="personToDelete"
+      :sector-name="sectorName"
+      @close="personToDelete = null"
+      @deleted="handlePersonDeleted"
     />
 
     <!-- MODAL DE CONFIRMACIÓN DE PEDIDO REGISTRADO -->
@@ -157,7 +212,6 @@ onMounted(() => {
   font-family: 'Figtree', system-ui, -apple-system, sans-serif;
 }
 
-/* --- ENCABEZADO --- */
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -203,7 +257,6 @@ onMounted(() => {
   margin: 0;
 }
 
-/* Badge de Horario de corte */
 .cutoff-badge {
   background-color: #fffbeb;
   border: 1px solid #fde68a;
@@ -237,7 +290,6 @@ onMounted(() => {
   color: #b45309;
 }
 
-/* --- ESTADOS DE ESPERA Y ERROR --- */
 .state-card {
   background: #ffffff;
   border: 1px solid #dde7e3;

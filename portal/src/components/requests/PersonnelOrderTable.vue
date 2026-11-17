@@ -1,5 +1,7 @@
 <script setup>
-defineProps({
+import { ref, watch, nextTick } from 'vue'
+
+const props = defineProps({
   totalCount: {
     type: Number,
     required: true,
@@ -24,6 +26,10 @@ defineProps({
     type: String,
     default: null,
   },
+  personnelFeedbackMsg: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits([
@@ -31,12 +37,30 @@ const emit = defineEmits([
   'open-modal',
   'toggle-col',
   'toggle-row',
+  'edit-person',
+  'delete-person',
+  'remove-resident',
   'reset-meals',
   'submit',
   'dismiss-error',
+  'dismiss-feedback',
 ])
 
 const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
+
+const feedbackBannerRef = ref(null)
+
+watch(
+  () => props.personnelFeedbackMsg,
+  async (newMsg) => {
+    if (!newMsg) return
+    await nextTick()
+    feedbackBannerRef.value?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }
+)
 </script>
 
 <template>
@@ -80,6 +104,26 @@ const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
       </div>
     </div>
 
+    <!-- BANNER DE FEEDBACK AL EDITAR / DAR DE BAJA PERSONAL -->
+    <div
+      v-if="personnelFeedbackMsg"
+      ref="feedbackBannerRef"
+      class="personnel-feedback-banner"
+    >
+      <div class="feedback-content">
+        <span>✓</span>
+        <span>{{ personnelFeedbackMsg }}</span>
+      </div>
+      <button
+        type="button"
+        class="btn-dismiss-feedback"
+        @click="emit('dismiss-feedback')"
+        title="Cerrar aviso"
+      >
+        ✕
+      </button>
+    </div>
+
     <!-- ESTADO VACÍO -->
     <div v-if="totalCount === 0" class="empty-state">
       <p class="empty-title">No hay comensales en la lista de este pedido.</p>
@@ -112,6 +156,7 @@ const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
                 </button>
               </div>
             </th>
+            <th class="th-manage text-center">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -181,6 +226,38 @@ const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
                 >
                   {{ getItemStatus(person, meal) }}
                 </span>
+              </div>
+            </td>
+
+            <!-- Acciones de gestión (Editar / Baja para Fijo, Quitar para Residente) -->
+            <td class="td-manage text-center">
+              <div v-if="person.tipo === 'Residente'" class="row-actions-group">
+                <button
+                  type="button"
+                  class="btn-row-icon btn-remove-resident"
+                  @click="emit('remove-resident', person.id)"
+                  title="Quitar residente de este pedido"
+                >
+                  ✕ Quitar
+                </button>
+              </div>
+              <div v-else class="row-actions-group">
+                <button
+                  type="button"
+                  class="btn-row-icon btn-edit-person"
+                  @click="emit('edit-person', person)"
+                  title="Editar datos del personal"
+                >
+                  ✏️
+                </button>
+                <button
+                  type="button"
+                  class="btn-row-icon btn-delete-person"
+                  @click="emit('delete-person', person)"
+                  title="Dar de baja del sector"
+                >
+                  🗑️
+                </button>
               </div>
             </td>
           </tr>
@@ -309,6 +386,41 @@ const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
 
 .btn-clear-search-main:hover {
   color: #1e293b;
+}
+
+/* Banner de feedback de personal */
+.personnel-feedback-banner {
+  margin: 0.85rem 1.5rem 0;
+  padding: 0.65rem 1rem;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  color: #166534;
+  font-size: 0.825rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.feedback-content {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-dismiss-feedback {
+  background: none;
+  border: none;
+  color: #166534;
+  font-size: 0.95rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.btn-dismiss-feedback:hover {
+  opacity: 1;
 }
 
 .table-wrapper {
@@ -470,6 +582,48 @@ const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
   background-color: #fef3c7;
   color: #92400e;
   border: 1px solid #fde68a;
+}
+
+/* Acciones por fila */
+.row-actions-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.btn-row-icon {
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  border-radius: 6px;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.775rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1.1;
+}
+
+.btn-edit-person:hover {
+  background-color: #e8efec;
+  border-color: #14463f;
+}
+
+.btn-delete-person:hover {
+  background-color: #fef2f2;
+  border-color: #ef4444;
+}
+
+.btn-remove-resident {
+  color: #6b21a8;
+  background-color: #faf5ff;
+  border-color: #e9d5ff;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.btn-remove-resident:hover {
+  background-color: #f3e8ff;
+  border-color: #c084fc;
 }
 
 .table-footer {

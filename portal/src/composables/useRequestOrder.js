@@ -106,7 +106,9 @@ export function useRequestOrder() {
                     nombre: person.nombre,
                     apellido: person.apellido,
                     tipo: person.tipo_personal || 'Personal Fijo',
+                    tipo_personal_id: person.tipo_personal_id || null,
                     menu: person.tipo_menu || 'General',
+                    tipo_menu_id: person.tipo_menu_id || null,
                     meals: {
                         desayuno: false,
                         almuerzo: false,
@@ -197,6 +199,26 @@ export function useRequestOrder() {
                 cena: false,
             },
         })
+    }
+
+    function updatePersonInOrderList(updatedData) {
+        const index = personnelList.value.findIndex((p) => p.id === updatedData.id)
+        if (index === -1) return
+
+        const current = personnelList.value[index]
+        personnelList.value[index] = {
+            ...current,
+            dni: updatedData.dni,
+            nombre: updatedData.nombre,
+            apellido: updatedData.apellido,
+            menu: updatedData.menu,
+            tipo_menu_id: updatedData.tipo_menu_id,
+            tipo_personal_id: updatedData.tipo_personal_id ?? current.tipo_personal_id,
+        }
+    }
+
+    function removePersonFromOrderList(personId) {
+        personnelList.value = personnelList.value.filter((p) => p.id !== personId)
     }
 
     function resetSelectedMeals() {
@@ -421,6 +443,8 @@ export function useRequestOrder() {
         toggleColumnMeal,
         togglePersonAllMeals,
         addPersonToOrderList,
+        updatePersonInOrderList,
+        removePersonFromOrderList,
         resetSelectedMeals,
         handleCloseSuccessModal,
         handleStartNewOrder,

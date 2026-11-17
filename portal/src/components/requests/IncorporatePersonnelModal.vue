@@ -239,6 +239,8 @@ async function handleCreatePersonalFijo() {
       apellido: nuevo.apellido,
       tipo: 'Personal Fijo',
       menu: selectedMenu ? selectedMenu.nombre : 'General',
+      tipo_menu_id: Number(newPersonForm.value.tipo_menu_id),
+      tipo_personal_id: tipoPersonalId
     })
 
     createPersonSuccess.value = `Personal registrado con éxito e incorporado al sector ${props.sectorName}.`
