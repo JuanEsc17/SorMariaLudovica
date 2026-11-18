@@ -39,7 +39,6 @@ def obtener_usuario_desde_peticion():
     scheme, separator, token = auth_header.partition(" ")
     if scheme.lower() != "bearer" or not separator or not token:
         return None
-
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
         data, emitido = serializer.loads(

@@ -60,7 +60,6 @@ class EntregaService:
         inexistentes = sorted(ids_buscados - personas.keys())
         if inexistentes:
             return None, f"No existen personas con id: {inexistentes}.", 400
-    
         # 1b. Un tercero no puede ser alguien registrado como personal
         if tercero:
             registrado = (
@@ -96,15 +95,17 @@ class EntregaService:
         sin_autorizacion = [pid for pid in personas_ids if pid not in con_autorizacion]
         if sin_autorizacion:
             nombres = EntregaService._nombres(personas, sin_autorizacion)
+            fecha = hoy.strftime('%d/%m/%Y')
             return (None,
                     f"Sin autorización vigente para {tipo_comida.value} "
-                    f"del {hoy.strftime("%d/%m/%Y")}: {nombres}.",
+                    f"del {fecha}: {nombres}.",
                     400)
 
         ya_entregadas = [pid for pid in personas_ids if pid not in pendientes]
         if ya_entregadas:
             nombres = EntregaService._nombres(personas, ya_entregadas)
-            return None, f"Ya retiraron {tipo_comida.value} del {hoy.strftime("%d/%m/%Y")}: {nombres}.", 409
+            fecha = hoy.strftime('%d/%m/%Y')
+            return None, f"Ya retiraron {tipo_comida.value} del {fecha}: {nombres}.", 409
 
         # 4. Guardar todo en una única transacción
         entrega = Entrega(usuario_entrega_id=usuario_id, personal_retiro_id=responsable_id)
