@@ -5,16 +5,12 @@ from src.core.services.auth_service import AuthService
 from src.core.database import db
 from src.core.models.Usuario import Usuario
 
-from datetime import datetime, timedelta
-from src.core.services.ajuste_service import AjusteService
+from datetime import datetime, timezone
 
 bp = Blueprint("api_auth", __name__)
 
-MARGEN_COMEDOR = timedelta(minutes=30)
-
-TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60
-
-TOKEN_MAX_AGE_TOPE_SECONDS = 12 * 60 * 60
+TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60            # resto de los roles
+TOKEN_MAX_AGE_COMEDOR_SECONDS = 12 * 60 * 60   # Sector Comedor: un turno (12 h)
 
 ROLES_OPERATIVOS = {
     "Jefe de Servicio",
@@ -27,6 +23,16 @@ def generar_token_acceso(usuario_id: int) -> str:
     """Genera un token firmado con una validez máxima de tiempo."""
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     return serializer.dumps({"user_id": usuario_id}, salt="api-auth-token")
+
+def _duracion_token(usuario) -> int:
+    """Devuelve cuántos segundos dura el token según el rol del usuario.
+
+    El Sector Comedor mantiene la sesión durante todo el turno (12 h) para no
+    pedir login en cada operación; el resto de los roles, 2 h.
+    """
+    if usuario.rol is not None and usuario.rol.nombre == "Sector Comedor":
+        return TOKEN_MAX_AGE_COMEDOR_SECONDS
+    return TOKEN_MAX_AGE_SECONDS
 
 
 def obtener_usuario_desde_peticion():
@@ -41,9 +47,10 @@ def obtener_usuario_desde_peticion():
         return None
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
+        # Se valida con el máximo (12 h) y se recupera cuándo se emitió el token.
         data, emitido = serializer.loads(
             token, salt="api-auth-token",
-            max_age=TOKEN_MAX_AGE_TOPE_SECONDS,
+            max_age=TOKEN_MAX_AGE_COMEDOR_SECONDS,
             return_timestamp=True,
         )
     except (BadSignature, SignatureExpired):
@@ -53,16 +60,9 @@ def obtener_usuario_desde_peticion():
     if not usuario:
         return None
 
-    es_comedor = usuario.rol is not None and usuario.rol.nombre == "Sector Comedor"
-
-    emitido_local = emitido.astimezone().replace(tzinfo=None)   # UTC -> hora local
-    vence = None
-    if es_comedor:
-        vence = _vencimiento_comedor(emitido_local)
-    if vence is None:
-        vence = emitido_local + timedelta(seconds=TOKEN_MAX_AGE_SECONDS)
-
-    if datetime.now() > vence:
+    # emitido viene en UTC: se compara contra la hora actual en UTC.
+    edad = (datetime.now(timezone.utc) - emitido).total_seconds()
+    if edad > _duracion_token(usuario):
         current_app.logger.warning("Token vencido para el usuario %s.", usuario.id)
         return None
     return usuario
@@ -165,13 +165,3 @@ def api_login_google():
         }
     }), 200
 
-
-def _vencimiento_comedor(emitido: datetime) -> datetime | None:
-    """Fin de la primera comida que termina después de emitido el token, más un margen."""
-    candidatos = []
-    for horario in AjusteService.horarios_comida().values():
-        h, m = map(int, horario["fin"].split(":"))
-        fin = emitido.replace(hour=h, minute=m, second=0, microsecond=0)
-        if fin > emitido:
-            candidatos.append(fin)
-    return min(candidatos) + MARGEN_COMEDOR if candidatos else None

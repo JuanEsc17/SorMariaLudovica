@@ -107,20 +107,29 @@ export const useKioskStore = defineStore('kiosk', () => {
             errorBusqueda.value = mensajeDeError(err)
         }
     }
-// Personas del sector con la comida en curso PENDIENTE.
+    // Número de la última búsqueda por sector: sirve para descartar respuestas viejas
+    // (si se cambia de comida rápido, una respuesta anterior puede llegar después).
+    let ultimaBusquedaSector = 0
+
+    // Personas del sector con la comida en curso PENDIENTE.
     async function buscarPorSector(id) {
+        const numero = ++ultimaBusquedaSector
         limpiarMensajes()
         sectorId.value = id
         buscando.value = true
         errorBusqueda.value = ''
         try {
-            const items = await traerTodasLasPaginas({ sector_id: id, tipo_comida: comida.value })
+            // Sin tipo_comida: se trae el día completo de cada persona, así la tarjeta
+            // muestra bien las 4 comidas. El filtro de "pendiente" se hace acá abajo.
+            const items = await traerTodasLasPaginas({ sector_id: id })
+            if (numero !== ultimaBusquedaSector) return      // llegó tarde: se ignora
             resultados.value = items.filter((i) => i.comidas[comida.value] === 'pendiente')
             busquedaHecha.value = true
         } catch (err) {
+            if (numero !== ultimaBusquedaSector) return
             errorBusqueda.value = mensajeDeError(err)
         } finally {
-            buscando.value = false
+            if (numero === ultimaBusquedaSector) buscando.value = false
         }
     }
 
@@ -136,6 +145,10 @@ export const useKioskStore = defineStore('kiosk', () => {
         seleccionadas.value = []   // lo seleccionado era para la otra comida
         resultados.value = []
         busquedaHecha.value = false
+
+        // En la búsqueda por sector no hay botón "Buscar": si había un sector
+        // elegido, se vuelve a cargar con la comida nueva.
+        if (sectorId.value) buscarPorSector(sectorId.value)
     }
     function cambiarModo(modo){
         modoBusqueda.value = modo
@@ -311,6 +324,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
     mensajeExito.value = ''
     mensajeError.value = ''
+    errorResumen.value = ''
     sectorId.value = null
     comidaManual.value = false   // vuelve a la comida según el horario
     puedeReintentar.value = false
