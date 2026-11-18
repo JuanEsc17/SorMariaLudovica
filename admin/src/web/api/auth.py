@@ -5,9 +5,16 @@ from src.core.services.auth_service import AuthService
 from src.core.database import db
 from src.core.models.Usuario import Usuario
 
+from datetime import datetime, timedelta
+from src.core.services.ajuste_service import AjusteService
+
 bp = Blueprint("api_auth", __name__)
 
+MARGEN_COMEDOR = timedelta(minutes=30)
+
 TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60
+
+TOKEN_MAX_AGE_TOPE_SECONDS = 12 * 60 * 60
 
 ROLES_OPERATIVOS = {
     "Jefe de Servicio",
@@ -24,20 +31,41 @@ def generar_token_acceso(usuario_id: int) -> str:
 
 def obtener_usuario_desde_peticion():
     """
-    Obtiene el usuario autenticado mediante un token Bearer.
-    1. Intenta leer el token del header 'Authorization: Bearer <token>'
+    Obtiene el usuario autenticado a partir del token Bearer en la cabecera 
+    Authorization de la petición.
+    Devuelve None si no hay token, el token es inválido o el usuario no existe.
     """
     auth_header = request.headers.get("Authorization", "")
     scheme, separator, token = auth_header.partition(" ")
     if scheme.lower() != "bearer" or not separator or not token:
         return None
-
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
-        data = serializer.loads(token, salt="api-auth-token", max_age=TOKEN_MAX_AGE_SECONDS)
-        return db.session.get(Usuario, data.get("user_id"))
+        data, emitido = serializer.loads(
+            token, salt="api-auth-token",
+            max_age=TOKEN_MAX_AGE_TOPE_SECONDS,
+            return_timestamp=True,
+        )
     except (BadSignature, SignatureExpired):
         return None
+
+    usuario = db.session.get(Usuario, data.get("user_id"))
+    if not usuario:
+        return None
+
+    es_comedor = usuario.rol is not None and usuario.rol.nombre == "Sector Comedor"
+
+    emitido_local = emitido.astimezone().replace(tzinfo=None)   # UTC -> hora local
+    vence = None
+    if es_comedor:
+        vence = _vencimiento_comedor(emitido_local)
+    if vence is None:
+        vence = emitido_local + timedelta(seconds=TOKEN_MAX_AGE_SECONDS)
+
+    if datetime.now() > vence:
+        current_app.logger.warning("Token vencido para el usuario %s.", usuario.id)
+        return None
+    return usuario
 
 
 @bp.route("/login", methods=["POST"])
@@ -136,3 +164,14 @@ def api_login_google():
             "sector_id": user.sector_id
         }
     }), 200
+
+
+def _vencimiento_comedor(emitido: datetime) -> datetime | None:
+    """Fin de la primera comida que termina después de emitido el token, más un margen."""
+    candidatos = []
+    for horario in AjusteService.horarios_comida().values():
+        h, m = map(int, horario["fin"].split(":"))
+        fin = emitido.replace(hour=h, minute=m, second=0, microsecond=0)
+        if fin > emitido:
+            candidatos.append(fin)
+    return min(candidatos) + MARGEN_COMEDOR if candidatos else None
