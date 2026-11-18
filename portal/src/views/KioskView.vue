@@ -3,7 +3,7 @@ import { computed, watch, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClock } from '@/composables/useClock'
-//
+
 import { useConfigStore } from '@/stores/config'
 import { useKioskStore } from '@/stores/kiosk'
 
@@ -38,14 +38,22 @@ function verResumen() {
   vista.value = 'resumen'
   kiosk.cargarResumen()
 }
+// Deja el kiosco listo para la próxima persona: sin datos, con la comida
+// según el horario y en la pestaña de entrega.
+function volverAlInicio() {
+  kiosk.reiniciar()
+  volverAAutomatica()
+  vista.value = 'entrega'
+}
+
 // 60 s sin actividad: se descarta la operación en curso.
-useInactivity(() => kiosk.reiniciar(), 60000)
+useInactivity(volverAlInicio, 60000)
 
 // Después de una entrega exitosa: se deja ver la confirmación 5 s y se vuelve al inicio.
 let timerExito = null
 watch(() => kiosk.mensajeExito, (msg) => {
   clearTimeout(timerExito)
-  if (msg) timerExito = setTimeout(() => kiosk.reiniciar(), 5000)
+  if (msg) timerExito = setTimeout(volverAlInicio, 5000)
 })
 onUnmounted(() => clearTimeout(timerExito))
 
@@ -78,16 +86,9 @@ const horaTexto = computed(() =>
   ahora.value.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
 )
 
-// Bloquea letras y símbolos al tipear en modo DNI.
-// No reemplaza la validación: si algo se cuela (pegar, DevTools), el store lo detecta igual.
-function soloDigitos(evento) {
-  if (kiosk.modoBusqueda !== 'dni') return            // en modo nombre se permiten letras
-  if (evento.data && /\D/.test(evento.data)) {
-    evento.preventDefault()                            // cancela: el carácter no entra
-  }
-}
 
 async function cerrarSesion() {
+  kiosk.reiniciar()          // que el próximo usuario no vea datos de la sesión anterior
   await authStore.logout()
   router.push('/login')
 }
@@ -133,8 +134,8 @@ function volverAAutomatica() {
 
 <template>
   <div class="kiosco">
-    <header class="kiosco-header">
     <ConnectionBanner :conectado="conectado" />
+    <header class="kiosco-header">
       <div>
         <h1 class="titulo">Sector Comedor</h1>
         <p class="subtitulo">Entrega de pedidos</p>

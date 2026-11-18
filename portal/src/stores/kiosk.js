@@ -24,6 +24,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     const enviando = ref(false)
     const mensajeExito = ref('')
     const mensajeError = ref('')
+    const puedeReintentar = ref(false)   // true si falló por red o 500 (vale la pena reintentar)
 
     //para mostrar las ultimas entregas 
     const entregasRecientes = ref([])
@@ -72,6 +73,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     function limpiarMensajes() {
     mensajeExito.value = ''
     mensajeError.value = ''
+    puedeReintentar.value = false
     }
 
     function vaciarRetiro() {
@@ -79,6 +81,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     sectorId.value = null
     responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
     mensajeError.value = ''
+    puedeReintentar.value = false
     }
 
     function estaSeleccionada(personaId) {
@@ -94,8 +97,6 @@ export const useKioskStore = defineStore('kiosk', () => {
 
     function quitarPersona(personaId) {
         seleccionadas.value = seleccionadas.value.filter((i) => i.persona.id !== personaId)
-        // Si la persona es el responsable, se elimina
-        //if (responsable.value.personaId === personaId) responsable.value.personaId = null en comentario porque todavia no lo uso
     }
 
     async function cargarSectores() {
@@ -157,7 +158,7 @@ export const useKioskStore = defineStore('kiosk', () => {
         texto.value = texto.value.slice(0, -1)
     }
     async function buscar(){
-        //capa 3: aunque el botón esté deshabilitado, se vuelve a validar acá.}
+        //aunque el botón esté deshabilitado, se vuelve a validar acá.
         limpiarMensajes()
         if (!validacion.value.valido){
             errorBusqueda.value = validacion.value.error || 'Completa la búsqueda antes de continuar'
@@ -249,6 +250,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     if (!puedeConfirmar.value) return          // capa 3 de nuevo
     enviando.value = true
     mensajeError.value = ''
+    puedeReintentar.value = false
     try {
         await apiClient.post('/deliveries', armarCuerpo())
         const n = seleccionadas.value.length
@@ -257,9 +259,10 @@ export const useKioskStore = defineStore('kiosk', () => {
         resultados.value = []
         cargarRecientes()                        
     } catch (err) {
-        // 409: el back ya arma "Ya retiraron almuerzo del ...: Pérez, Ana" (qué persona y qué comida).
-        // 400: datos inválidos / sin autorización / DNI de tercero registrado.
         mensajeError.value = mensajeDeError(err)
+        // status 0 = sin conexión (lo arma apiClient); >= 500 = error del servidor.
+        // 400 y 409 no se reintentan: hay que corregir los datos.
+        puedeReintentar.value = !(err instanceof ApiError) || err.status === 0 || err.status >= 500
         if (err instanceof ApiError && err.status === 409) {
             try {
                 await recargarEstados()                     // las tarjetas pasan a "Entregada"
@@ -310,6 +313,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     mensajeError.value = ''
     sectorId.value = null
     comidaManual.value = false   // vuelve a la comida según el horario
+    puedeReintentar.value = false
     }
 
     return {
@@ -357,6 +361,9 @@ export const useKioskStore = defineStore('kiosk', () => {
         cargarResumen,
         resumenDia,
         reiniciar,
+        errorResumen,
+        puedeReintentar,
+        recargarEstados,
    
     }
 })

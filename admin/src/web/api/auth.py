@@ -31,8 +31,9 @@ def generar_token_acceso(usuario_id: int) -> str:
 
 def obtener_usuario_desde_peticion():
     """
-        Obtiene el usuario autenticado a partir del token Bearer en la cabecera Authorization de la petición.
-        Devuelve None si no hay token, el token es inválido o el usuario no existe.
+    Obtiene el usuario autenticado a partir del token Bearer en la cabecera 
+    Authorization de la petición.
+    Devuelve None si no hay token, el token es inválido o el usuario no existe.
     """
     auth_header = request.headers.get("Authorization", "")
     scheme, separator, token = auth_header.partition(" ")

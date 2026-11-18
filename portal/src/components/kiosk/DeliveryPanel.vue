@@ -90,7 +90,7 @@ async function confirmar() {
         </tbody>
       </table>
       <div class="acciones">
-        <button class="btn-secundario" @click="revisando = false">Volver</button>
+        <button class="btn-secundario" :disabled="kiosk.enviando" @click="revisando = false">Volver</button>
         <button class="btn-principal" :disabled="!kiosk.puedeConfirmar || !conectado" @click="confirmar">
           {{ kiosk.enviando ? 'Registrando…' : 'Confirmar entrega' }}
         </button>
@@ -98,7 +98,17 @@ async function confirmar() {
     </template>
 
     <p v-if="kiosk.mensajeExito" class="exito" role="status">✓ {{ kiosk.mensajeExito }}</p>
-    <p v-if="kiosk.mensajeError" class="error grande" role="alert">✕ {{ kiosk.mensajeError }}</p>
+    <div v-if="kiosk.mensajeError" class="error grande" role="alert">
+      <p>✕ {{ kiosk.mensajeError }}</p>
+      <button
+        v-if="kiosk.puedeReintentar"
+        class="btn-principal"
+        :disabled="kiosk.enviando || !conectado"
+        @click="kiosk.confirmarEntrega()"
+      >
+        {{ kiosk.enviando ? 'Reintentando…' : 'Reintentar' }}
+      </button>
+    </div>
   </section>
 </template>
 
@@ -215,4 +225,8 @@ async function confirmar() {
     border-radius: 12px; 
     font-size: 1.15rem; 
     }
+.btn-secundario:disabled {
+    color: #999;
+    border-color: #e0e0e0;
+}
 </style>
