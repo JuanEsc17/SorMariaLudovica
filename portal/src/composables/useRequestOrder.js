@@ -12,6 +12,11 @@ export function useRequestOrder() {
     const loading = ref(true)
     const loadingError = ref(null)
 
+    // --- MODO EDICIÓN ---
+    const editingRequestId = ref(null)
+    const loadingEditRequest = ref(false)
+    const isEditMode = computed(() => Boolean(editingRequestId.value))
+
     // --- PARÁMETROS DEL PEDIDO ---
     const periodicity = ref('diaria')
     const selectedDate = ref('')
@@ -32,6 +37,7 @@ export function useRequestOrder() {
         cena: 0,
     })
 
+    const baseSectorPersonnel = ref([])
     const personnelList = ref([])
     const searchQuery = ref('')
     const menuTypes = ref([])
@@ -40,6 +46,7 @@ export function useRequestOrder() {
     // --- ESTADOS DE ENVÍO Y PLANTILLA ---
     const isSubmitting = ref(false)
     const submitError = ref(null)
+    const conflictingRequests = ref([])
     const showSuccessModal = ref(false)
     const submitSuccessData = ref(null)
     const loadingPreviousTemplate = ref(false)
@@ -100,7 +107,7 @@ export function useRequestOrder() {
             sectorQuotas.value = mappedQuotas
 
             if (Array.isArray(personnelData)) {
-                personnelList.value = personnelData.map((person) => ({
+                const mapped = personnelData.map((person) => ({
                     id: person.id,
                     dni: person.dni,
                     nombre: person.nombre,
@@ -116,6 +123,8 @@ export function useRequestOrder() {
                         cena: false,
                     },
                 }))
+                baseSectorPersonnel.value = mapped
+                personnelList.value = mapped.map((p) => ({ ...p, meals: { ...p.meals } }))
             }
         } catch (err) {
             console.error('Error al cargar datos iniciales de pedidos:', err)
@@ -123,6 +132,90 @@ export function useRequestOrder() {
         } finally {
             loading.value = false
         }
+    }
+
+    /**
+     * Carga un pedido existente (GET /api/requests/<id>) y activa el Modo Edición.
+     */
+    async function loadOrderForEdit(requestId) {
+        if (!requestId) return
+        loadingEditRequest.value = true
+        submitError.value = null
+        conflictingRequests.value = []
+        templateFeedbackMsg.value = null
+
+        try {
+            const pedido = await apiClient.get(`/requests/${requestId}`)
+
+            if (pedido.estado && pedido.estado !== 'confirmado') {
+                throw new Error(
+                    `El pedido #${requestId} ya se encuentra en estado '${pedido.estado}' y no puede editarse.`
+                )
+            }
+
+            editingRequestId.value = pedido.id
+            periodicity.value = 'diaria'
+            selectedDate.value = pedido.fecha_desde
+
+            const workingList = baseSectorPersonnel.value.map((p) => ({
+                ...p,
+                meals: { desayuno: false, almuerzo: false, merienda: false, cena: false },
+            }))
+
+            const detalles = Array.isArray(pedido.detalles) ? pedido.detalles : []
+
+            detalles.forEach((det) => {
+                let person = workingList.find((p) => p.id === det.personal_id)
+
+                if (!person) {
+                    person = {
+                        id: det.personal_id,
+                        dni: det.dni || '',
+                        nombre: det.nombre || '',
+                        apellido: det.apellido || '',
+                        tipo: det.tipo_personal || 'Residente',
+                        tipo_personal_id: null,
+                        menu: det.tipo_menu || 'General',
+                        tipo_menu_id: det.tipo_menu_id || null,
+                        meals: { desayuno: false, almuerzo: false, merienda: false, cena: false },
+                    }
+                    workingList.push(person)
+                }
+
+                const mealKey = (det.tipo_comida || '').toLowerCase()
+                if (mealKey in person.meals) {
+                    person.meals[mealKey] = true
+                }
+            })
+
+            personnelList.value = workingList
+            searchQuery.value = ''
+        } catch (err) {
+            console.error(`Error al cargar el pedido #${requestId} para edición:`, err)
+            const errorPayload = err.data?.error || err.data
+            submitError.value =
+                errorPayload?.description ||
+                err.message ||
+                `No se pudo abrir el pedido #${requestId} para editar.`
+        } finally {
+            loadingEditRequest.value = false
+        }
+    }
+
+    /**
+     * Sale del Modo Edición y vuelve a la vista limpia de Creación de Pedido.
+     */
+    function cancelEditMode() {
+        editingRequestId.value = null
+        submitError.value = null
+        conflictingRequests.value = []
+        templateFeedbackMsg.value = null
+        periodicity.value = 'diaria'
+        selectedDate.value = minDate.value
+        personnelList.value = baseSectorPersonnel.value.map((p) => ({
+            ...p,
+            meals: { desayuno: false, almuerzo: false, merienda: false, cena: false },
+        }))
     }
 
     // --- CÁLCULOS EN TIEMPO REAL ---
@@ -185,44 +278,57 @@ export function useRequestOrder() {
 
     function addPersonToOrderList(personItem) {
         if (personnelList.value.some((p) => p.id === personItem.id)) return
-        personnelList.value.push({
+        const newEntry = {
             id: personItem.id,
             dni: personItem.dni,
             nombre: personItem.nombre,
             apellido: personItem.apellido,
             tipo: personItem.tipo,
+            tipo_personal_id: personItem.tipo_personal_id || null,
             menu: personItem.menu || 'General',
+            tipo_menu_id: personItem.tipo_menu_id || null,
             meals: {
                 desayuno: false,
                 almuerzo: false,
                 merienda: false,
                 cena: false,
             },
-        })
+        }
+        personnelList.value.push(newEntry)
+        if (personItem.tipo !== 'Residente') {
+            baseSectorPersonnel.value.push({ ...newEntry, meals: { ...newEntry.meals } })
+        }
     }
 
     function updatePersonInOrderList(updatedData) {
-        const index = personnelList.value.findIndex((p) => p.id === updatedData.id)
-        if (index === -1) return
+        const updateEntry = (list) => {
+            const index = list.findIndex((p) => p.id === updatedData.id)
+            if (index === -1) return
 
-        const current = personnelList.value[index]
-        personnelList.value[index] = {
-            ...current,
-            dni: updatedData.dni,
-            nombre: updatedData.nombre,
-            apellido: updatedData.apellido,
-            menu: updatedData.menu,
-            tipo_menu_id: updatedData.tipo_menu_id,
-            tipo_personal_id: updatedData.tipo_personal_id ?? current.tipo_personal_id,
+            const current = list[index]
+            list[index] = {
+                ...current,
+                dni: updatedData.dni,
+                nombre: updatedData.nombre,
+                apellido: updatedData.apellido,
+                menu: updatedData.menu,
+                tipo_menu_id: updatedData.tipo_menu_id,
+                tipo_personal_id: updatedData.tipo_personal_id ?? current.tipo_personal_id,
+            }
         }
+
+        updateEntry(personnelList.value)
+        updateEntry(baseSectorPersonnel.value)
     }
 
     function removePersonFromOrderList(personId) {
         personnelList.value = personnelList.value.filter((p) => p.id !== personId)
+        baseSectorPersonnel.value = baseSectorPersonnel.value.filter((p) => p.id !== personId)
     }
 
     function resetSelectedMeals() {
         submitError.value = null
+        conflictingRequests.value = []
         personnelList.value.forEach((p) => {
             p.meals.desayuno = false
             p.meals.almuerzo = false
@@ -233,11 +339,18 @@ export function useRequestOrder() {
 
     function handleCloseSuccessModal() {
         showSuccessModal.value = false
+        if (isEditMode.value) {
+            cancelEditMode()
+        }
     }
 
     function handleStartNewOrder() {
         showSuccessModal.value = false
-        resetSelectedMeals()
+        if (isEditMode.value) {
+            cancelEditMode()
+        } else {
+            resetSelectedMeals()
+        }
     }
 
     /**
@@ -299,10 +412,12 @@ export function useRequestOrder() {
     }
 
     /**
-     * Confirmar y persistir el pedido en el backend vía POST /api/requests
+     * Confirma y persiste el pedido vía POST /api/requests (creación)
+     * o PUT /api/requests/<id> (edición).
      */
     async function submitRequest() {
         submitError.value = null
+        conflictingRequests.value = []
 
         if (!selectedDate.value) {
             submitError.value = 'Debe seleccionar una fecha de inicio para el pedido.'
@@ -333,7 +448,8 @@ export function useRequestOrder() {
         })
 
         if (totalViandasSeleccionadas === 0) {
-            submitError.value = 'Debe seleccionar al menos una comida para al menos un comensal antes de confirmar el pedido.'
+            submitError.value =
+                'Debe seleccionar al menos una comida para al menos un comensal antes de confirmar el pedido.'
             return
         }
 
@@ -348,7 +464,10 @@ export function useRequestOrder() {
         isSubmitting.value = true
 
         try {
-            const res = await apiClient.post('/requests', payload)
+            const res = isEditMode.value
+                ? await apiClient.put(`/requests/${editingRequestId.value}`, payload)
+                : await apiClient.post('/requests', payload)
+
             const pedidosCreados = Array.isArray(res) ? res : [res]
 
             let totalRegulares = 0
@@ -364,6 +483,7 @@ export function useRequestOrder() {
             })
 
             submitSuccessData.value = {
+                isEdit: isEditMode.value,
                 pedidos: pedidosCreados,
                 cantidadDias: pedidosCreados.length,
                 fechaDesde: dateRange.fecha_desde,
@@ -377,33 +497,34 @@ export function useRequestOrder() {
             showSuccessModal.value = true
         } catch (err) {
             console.error('Error al registrar pedido en la API:', err)
-            let errorMsg = 'No se pudo registrar el pedido.'
+            let errorMsg = isEditMode.value
+                ? 'No se pudo actualizar el pedido.'
+                : 'No se pudo registrar el pedido.'
 
-            if (err.data?.description) {
-                errorMsg = err.data.description
+            const errorPayload = err.data?.error || err.data
+
+            if (errorPayload?.description) {
+                errorMsg = errorPayload.description
             } else if (err.message) {
                 errorMsg = err.message
             }
 
-            errorMsg = errorMsg
-                .replace(
-                    /Para agregar comidas o personas use PUT \/api\/requests\/\{request_id\}\./gi,
-                    'Para agregar comidas o modificar las viandas de esas fechas, edite el pedido existente.'
+            // Capturar conflictos de fecha con request_id desde details
+            const rawDetails = errorPayload?.details
+            if (Array.isArray(rawDetails)) {
+                conflictingRequests.value = rawDetails.filter(
+                    (d) => typeof d === 'object' && d?.request_id
                 )
-                .replace(/PUT \/api\/requests\/\{request_id\}/gi, 'la edición del pedido')
+            }
 
-            if (
-                err.data?.details &&
-                !errorMsg.includes('Fechas afectadas') &&
-                !errorMsg.includes('siguientes fechas')
-            ) {
-                if (typeof err.data.details === 'string') {
-                    errorMsg += ` Detalle: ${err.data.details}`
-                } else if (Array.isArray(err.data.details)) {
-                    const detailsStr = err.data.details
-                        .map((d) => (typeof d === 'object' && d?.fecha ? `${d.fecha} (pedido #${d.request_id})` : d))
-                        .join(', ')
-                    errorMsg += ` Fechas afectadas: ${detailsStr}`
+            // Respaldo: si no vinieron en details, extraer fechas y #ID del mensaje
+            if (conflictingRequests.value.length === 0) {
+                const matches = [...errorMsg.matchAll(/(\d{4}-\d{2}-\d{2})\s*\(pedido\s*#(\d+)\)/gi)]
+                if (matches.length > 0) {
+                    conflictingRequests.value = matches.map((m) => ({
+                        fecha: m[1],
+                        request_id: Number(m[2]),
+                    }))
                 }
             }
 
@@ -417,6 +538,9 @@ export function useRequestOrder() {
         // Estados
         loading,
         loadingError,
+        editingRequestId,
+        loadingEditRequest,
+        isEditMode,
         periodicity,
         selectedDate,
         minDate,
@@ -432,6 +556,7 @@ export function useRequestOrder() {
         filteredPersonnel,
         isSubmitting,
         submitError,
+        conflictingRequests,
         showSuccessModal,
         submitSuccessData,
         loadingPreviousTemplate,
@@ -439,6 +564,8 @@ export function useRequestOrder() {
 
         // Acciones
         loadInitialData,
+        loadOrderForEdit,
+        cancelEditMode,
         getItemStatus,
         toggleColumnMeal,
         togglePersonAllMeals,

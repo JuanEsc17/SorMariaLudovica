@@ -26,9 +26,17 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  conflictingRequests: {
+    type: Array,
+    default: () => [],
+  },
   personnelFeedbackMsg: {
     type: String,
     default: null,
+  },
+  isEditMode: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -44,11 +52,13 @@ const emit = defineEmits([
   'submit',
   'dismiss-error',
   'dismiss-feedback',
+  'open-existing-request',
 ])
 
 const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
 
 const feedbackBannerRef = ref(null)
+const submitErrorBannerRef = ref(null)
 
 watch(
   () => props.personnelFeedbackMsg,
@@ -56,6 +66,18 @@ watch(
     if (!newMsg) return
     await nextTick()
     feedbackBannerRef.value?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }
+)
+
+watch(
+  () => props.submitError,
+  async (newErr) => {
+    if (!newErr) return
+    await nextTick()
+    submitErrorBannerRef.value?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     })
@@ -266,12 +288,29 @@ watch(
     </div>
 
     <!-- BANNER DE ERROR EN REGISTRO DE PEDIDO -->
-    <div v-if="submitError" class="submit-error-banner">
+    <div
+      v-if="submitError"
+      ref="submitErrorBannerRef"
+      class="submit-error-banner"
+    >
       <div class="error-content">
         <span class="error-icon">⚠️</span>
         <div class="error-text">
           <strong>No se pudo registrar el pedido</strong>
           <p>{{ submitError }}</p>
+
+          <!-- Botones directos para abrir y editar pedidos existentes en conflicto -->
+          <div v-if="conflictingRequests.length > 0" class="conflict-actions">
+            <button
+              v-for="conflict in conflictingRequests"
+              :key="conflict.request_id"
+              type="button"
+              class="btn-open-conflict"
+              @click="emit('open-existing-request', conflict.request_id)"
+            >
+              ✏️ Abrir y editar Pedido #{{ conflict.request_id }} ({{ conflict.fecha }})
+            </button>
+          </div>
         </div>
       </div>
       <button type="button" class="btn-dismiss-error" @click="emit('dismiss-error')" title="Descartar">✕</button>
@@ -294,7 +333,15 @@ watch(
         @click="emit('submit')"
       >
         <span v-if="isSubmitting" class="spinner-inline"></span>
-        <span>{{ isSubmitting ? 'Guardando pedido...' : 'Confirmar y Guardar Pedido' }}</span>
+        <span>
+          {{
+            isSubmitting
+              ? 'Guardando cambios...'
+              : isEditMode
+                ? '💾 Guardar Cambios del Pedido'
+                : 'Confirmar y Guardar Pedido'
+          }}
+        </span>
       </button>
     </div>
   </section>
@@ -778,5 +825,29 @@ watch(
   to {
     transform: rotate(360deg);
   }
+}
+
+.conflict-actions {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn-open-conflict {
+  background-color: #ffffff;
+  color: #991b1b;
+  border: 1px solid #f87171;
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.775rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-open-conflict:hover {
+  background-color: #fee2e2;
+  border-color: #dc2626;
 }
 </style>

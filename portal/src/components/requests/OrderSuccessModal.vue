@@ -25,7 +25,9 @@ const emit = defineEmits(['close', 'start-new'])
         <div class="success-header-wrapper">
           <div class="success-icon-badge">✓</div>
           <div class="modal-title-box">
-            <h3>¡Pedido Registrado con Éxito!</h3>
+            <h3>
+              {{ successData.isEdit ? '¡Pedido Actualizado con Éxito!' : '¡Pedido Registrado con Éxito!' }}
+            </h3>
             <p>El pedido fue procesado e ingresado al sistema</p>
           </div>
         </div>

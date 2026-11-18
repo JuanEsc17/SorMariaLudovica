@@ -24,6 +24,10 @@ defineProps({
     type: String,
     default: null,
   },
+  isEditMode: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits([
@@ -41,6 +45,7 @@ const emit = defineEmits([
         <select
           id="periodicitySelect"
           :value="periodicity"
+          :disabled="isEditMode"
           @change="emit('update:periodicity', $event.target.value)"
           class="form-control"
         >
@@ -48,7 +53,9 @@ const emit = defineEmits([
           <option value="semanal">Semanal (7 días)</option>
           <option value="mensual">Mensual (Mes completo)</option>
         </select>
-        <small class="help-text">Define el alcance temporal de las viandas solicitadas</small>
+        <small class="help-text">
+          {{ isEditMode ? 'Bloqueado durante la edición de un pedido puntual' : 'Define el alcance temporal de las viandas solicitadas' }}
+        </small>
       </div>
 
       <div class="form-group">
@@ -57,12 +64,14 @@ const emit = defineEmits([
           id="dateInput"
           type="date"
           :value="selectedDate"
+          :disabled="isEditMode"
           @input="emit('update:selectedDate', $event.target.value)"
           :min="minDate"
           class="form-control"
         />
         <small class="help-text">
-          <span v-if="periodicity === 'diaria'">Fecha única del pedido. Mínima permitida: {{ minDate }}</span>
+          <span v-if="isEditMode">Fecha fija del pedido en edición.</span>
+          <span v-else-if="periodicity === 'diaria'">Fecha única del pedido. Mínima permitida: {{ minDate }}</span>
           <span v-else>
             Período: <strong>{{ calculatedDateRange.fecha_desde }}</strong> al
             <strong>{{ calculatedDateRange.fecha_hasta }}</strong> ({{ calculatedDateRange.dias }} días)
@@ -74,12 +83,14 @@ const emit = defineEmits([
         <button
           class="btn-secondary w-full"
           type="button"
-          :disabled="loadingPreviousTemplate"
+          :disabled="loadingPreviousTemplate || isEditMode"
           @click="emit('load-template')"
         >
           {{ loadingPreviousTemplate ? 'Cargando plantilla...' : '📋 Cargar plantilla previa' }}
         </button>
-        <small class="help-text">Precarga las asignaciones del último pedido confirmado</small>
+        <small class="help-text">
+          {{ isEditMode ? 'No disponible mientras editás un pedido existente' : 'Precarga las asignaciones del último pedido confirmado' }}
+        </small>
       </div>
     </div>
 
@@ -187,5 +198,17 @@ const emit = defineEmits([
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.form-control:disabled {
+  background-color: #f1f5f9;
+  color: #64748b;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 </style>

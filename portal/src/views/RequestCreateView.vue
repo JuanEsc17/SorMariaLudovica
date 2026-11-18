@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useRequestOrder } from '@/composables/useRequestOrder'
 import RequestParamsCard from '@/components/requests/RequestParamsCard.vue'
 import QuotasSummaryGrid from '@/components/requests/QuotasSummaryGrid.vue'
@@ -9,9 +10,15 @@ import EditPersonnelModal from '@/components/requests/EditPersonnelModal.vue'
 import DeletePersonnelModal from '@/components/requests/DeletePersonnelModal.vue'
 import OrderSuccessModal from '@/components/requests/OrderSuccessModal.vue'
 
+const route = useRoute()
+const router = useRouter()
+
 const {
   loading,
   loadingError,
+  editingRequestId,
+  loadingEditRequest,
+  isEditMode,
   periodicity,
   selectedDate,
   minDate,
@@ -27,11 +34,14 @@ const {
   filteredPersonnel,
   isSubmitting,
   submitError,
+  conflictingRequests,
   showSuccessModal,
   submitSuccessData,
   loadingPreviousTemplate,
   templateFeedbackMsg,
   loadInitialData,
+  loadOrderForEdit,
+  cancelEditMode,
   getItemStatus,
   toggleColumnMeal,
   togglePersonAllMeals,
@@ -75,8 +85,47 @@ function handleRemoveResident(personId) {
   showFeedback('Residente quitado de la lista del pedido actual.')
 }
 
-onMounted(() => {
-  loadInitialData()
+async function handleOpenExistingRequest(requestId) {
+  await loadOrderForEdit(requestId)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function handleCancelEdit() {
+  cancelEditMode()
+  if (route.query.edit) {
+    router.replace({ path: route.path })
+  }
+}
+
+function onCloseSuccessModal() {
+  handleCloseSuccessModal()
+  if (route.query.edit) {
+    router.replace({ path: route.path })
+  }
+}
+
+function onStartNewOrder() {
+  handleStartNewOrder()
+  if (route.query.edit) {
+    router.replace({ path: route.path })
+  }
+}
+
+// Reaccionar si cambia el query ?edit=... estando ya dentro de la ruta
+watch(
+  () => route.query.edit,
+  async (newEditId) => {
+    if (newEditId && !loading.value) {
+      await handleOpenExistingRequest(Number(newEditId))
+    }
+  }
+)
+
+onMounted(async () => {
+  await loadInitialData()
+  if (route.query.edit && !loadingError.value) {
+    await loadOrderForEdit(Number(route.query.edit))
+  }
 })
 </script>
 
@@ -86,11 +135,18 @@ onMounted(() => {
     <header class="page-header">
       <div class="header-titles">
         <div class="title-row">
-          <h1>Carga de Pedido de Comidas</h1>
+          <h1>
+            {{ isEditMode ? `Edición de Pedido #${editingRequestId}` : 'Carga de Pedido de Comidas' }}
+          </h1>
           <span class="sector-pill">{{ sectorName }}</span>
+          <span v-if="isEditMode" class="edit-mode-pill">✏️ MODO EDICIÓN</span>
         </div>
         <p class="subtitle">
-          Declaración y gestión nominada de viandas para el personal de su sector
+          {{
+            isEditMode
+              ? 'Modificación de comensales y viandas asignadas para el pedido seleccionado'
+              : 'Declaración y gestión nominada de viandas para el personal de su sector'
+          }}
         </p>
       </div>
 
@@ -104,10 +160,26 @@ onMounted(() => {
       </div>
     </header>
 
+    <!-- BANNER DISTINTIVO DE MODO EDICIÓN -->
+    <div v-if="isEditMode" class="edit-mode-banner">
+      <div class="edit-banner-info">
+        <span class="edit-banner-icon">📝</span>
+        <div>
+          <strong>Estás editando el Pedido #{{ editingRequestId }} (Fecha: {{ selectedDate }})</strong>
+          <p>
+            Podés sumar o quitar comensales y cambiar sus viandas. Al guardar, se actualizará este pedido existente.
+          </p>
+        </div>
+      </div>
+      <button type="button" class="btn-exit-edit" @click="handleCancelEdit">
+        ✕ Cancelar edición y crear pedido nuevo
+      </button>
+    </div>
+
     <!-- ESTADO DE CARGA -->
-    <div v-if="loading" class="state-card">
+    <div v-if="loading || loadingEditRequest" class="state-card">
       <div class="spinner"></div>
-      <p>Cargando cupos y personal del sector...</p>
+      <p>{{ loadingEditRequest ? 'Cargando detalle del pedido para editar...' : 'Cargando cupos y personal del sector...' }}</p>
     </div>
 
     <!-- ESTADO DE ERROR CON BOTÓN DE REINTENTO -->
@@ -131,6 +203,7 @@ onMounted(() => {
         :calculated-date-range="calculatedDateRange"
         :loading-previous-template="loadingPreviousTemplate"
         :template-feedback-msg="templateFeedbackMsg"
+        :is-edit-mode="isEditMode"
         @load-template="loadPreviousTemplate"
       />
 
@@ -146,13 +219,16 @@ onMounted(() => {
         :get-item-status="getItemStatus"
         :is-submitting="isSubmitting"
         :submit-error="submitError"
+        :conflicting-requests="conflictingRequests"
         :personnel-feedback-msg="personnelFeedbackMsg"
+        :is-edit-mode="isEditMode"
         @open-modal="showPersonnelModal = true"
         @toggle-col="toggleColumnMeal"
         @toggle-row="togglePersonAllMeals"
         @edit-person="personToEdit = $event"
         @delete-person="personToDelete = $event"
         @remove-resident="handleRemoveResident"
+        @open-existing-request="handleOpenExistingRequest"
         @reset-meals="resetSelectedMeals"
         @submit="submitRequest"
         @dismiss-error="submitError = null"
@@ -191,13 +267,13 @@ onMounted(() => {
       @deleted="handlePersonDeleted"
     />
 
-    <!-- MODAL DE CONFIRMACIÓN DE PEDIDO REGISTRADO -->
+    <!-- MODAL DE CONFIRMACIÓN DE PEDIDO REGISTRADO / ACTUALIZADO -->
     <OrderSuccessModal
       :show="showSuccessModal"
       :sector-name="sectorName"
       :success-data="submitSuccessData"
-      @close="handleCloseSuccessModal"
-      @start-new="handleStartNewOrder"
+      @close="onCloseSuccessModal"
+      @start-new="onStartNewOrder"
     />
   </div>
 </template>
@@ -249,6 +325,74 @@ onMounted(() => {
   padding: 0.25rem 0.75rem;
   border-radius: 9999px;
   border: 1px solid #c2e2d6;
+}
+
+.edit-mode-pill {
+  background-color: #dbeafe;
+  color: #1e40af;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid #93c5fd;
+  letter-spacing: 0.03em;
+}
+
+/* Banner distintivo de Modo Edición */
+.edit-mode-banner {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 5px solid #2563eb;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08);
+}
+
+.edit-banner-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.edit-banner-icon {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.edit-banner-info strong {
+  display: block;
+  font-size: 0.925rem;
+  color: #1e3a8a;
+  margin-bottom: 0.15rem;
+}
+
+.edit-banner-info p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #1d4ed8;
+}
+
+.btn-exit-edit {
+  background-color: #ffffff;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-exit-edit:hover {
+  background-color: #dbeafe;
+  border-color: #3b82f6;
 }
 
 .subtitle {
