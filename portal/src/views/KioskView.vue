@@ -58,6 +58,7 @@ watch(() => kiosk.mensajeExito, (msg) => {
 onUnmounted(() => clearTimeout(timerExito))
 
 onMounted(() => {
+  kiosk.reiniciar()        // cada vez que se entra al kiosco arranca sin datos ni errores viejos
   kiosk.cargarRecientes()
 })
 //si cambia la comida a mano o por horario recargar las entregas de ese turno
@@ -111,8 +112,6 @@ function irAModoIndividual() {
 const toast = useToast()
 
 function sesionVencida() {
-  kiosk.limpiarTexto()     // borra el texto buscado y errorBusqueda
-  kiosk.vaciarRetiro()     // descarta las personas/comidas de la operación en curso
   authStore.logoutLocal()
   toast.warning('La sesión venció. Ingresá nuevamente para continuar.', 8000)
   router.push({ path: '/login', query: { redirect: '/comedor' } })

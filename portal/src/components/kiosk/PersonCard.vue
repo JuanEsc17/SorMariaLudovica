@@ -26,6 +26,14 @@ const iniciales = computed(() => `${persona.value.nombre[0]}${persona.value.apel
 const estadoActual = computed(() => props.item.comidas[props.comida])
 const puedeAgregar = computed(() => estadoActual.value === 'pendiente' && !props.seleccionada)
 
+// Artículo y terminación de cada comida, para que los mensajes concuerden en género.
+const GENERO = {
+  desayuno: { articulo: 'el', terminacion: 'o' },
+  almuerzo: { articulo: 'el', terminacion: 'o' },
+  merienda: { articulo: 'la', terminacion: 'a' },
+  cena: { articulo: 'la', terminacion: 'a' },
+}
+
 // Explica por qué no se puede agregar (no alcanza con deshabilitar el botón).
 const motivo = computed(() => {
   const { articulo, terminacion } = GENERO[props.comida]
@@ -37,13 +45,6 @@ const motivo = computed(() => {
   return ''
 })
 
-// Artículo y terminación de cada comida, para que los mensajes concuerden en género.
-const GENERO = {
-  desayuno: { articulo: 'el', terminacion: 'o' },
-  almuerzo: { articulo: 'el', terminacion: 'o' },
-  merienda: { articulo: 'la', terminacion: 'a' },
-  cena: { articulo: 'la', terminacion: 'a' },
-}
 
 </script>
 

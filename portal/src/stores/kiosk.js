@@ -136,6 +136,10 @@ export const useKioskStore = defineStore('kiosk', () => {
         seleccionadas.value = []   // lo seleccionado era para la otra comida
         resultados.value = []
         busquedaHecha.value = false
+
+        // En la búsqueda por sector no hay botón "Buscar": si había un sector
+        // elegido, se vuelve a cargar con la comida nueva.
+        if (sectorId.value) buscarPorSector(sectorId.value)
     }
     function cambiarModo(modo){
         modoBusqueda.value = modo
@@ -311,6 +315,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
     mensajeExito.value = ''
     mensajeError.value = ''
+    errorResumen.value = ''
     sectorId.value = null
     comidaManual.value = false   // vuelve a la comida según el horario
     puedeReintentar.value = false
@@ -334,6 +339,7 @@ export const useKioskStore = defineStore('kiosk', () => {
         buscar,
         traerTodasLasPaginas,
         limpiarMensajes,
+        limpiarErrores,
         mensajeDeError,
         estaSeleccionada,
         agregarPersona,
