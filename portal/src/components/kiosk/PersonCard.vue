@@ -28,11 +28,23 @@ const puedeAgregar = computed(() => estadoActual.value === 'pendiente' && !props
 
 // Explica por qué no se puede agregar (no alcanza con deshabilitar el botón).
 const motivo = computed(() => {
+  const { articulo, terminacion } = GENERO[props.comida]
   if (props.seleccionada) return 'Ya está incluida en el retiro.'
-  if (estadoActual.value === 'entregada') return `Ya retiró el ${props.comida} de hoy.`
-  if (estadoActual.value === 'no_autorizada') return `No tiene ${props.comida} autorizado hoy.`
+  if (estadoActual.value === 'entregada') return `Ya retiró ${articulo} ${props.comida} de hoy.`
+  if (estadoActual.value === 'no_autorizada') {
+    return `No tiene ${articulo} ${props.comida} autorizad${terminacion} hoy.`
+  }
   return ''
 })
+
+// Artículo y terminación de cada comida, para que los mensajes concuerden en género.
+const GENERO = {
+  desayuno: { articulo: 'el', terminacion: 'o' },
+  almuerzo: { articulo: 'el', terminacion: 'o' },
+  merienda: { articulo: 'la', terminacion: 'a' },
+  cena: { articulo: 'la', terminacion: 'a' },
+}
+
 </script>
 
 <template>
