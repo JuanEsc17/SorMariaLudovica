@@ -9,6 +9,9 @@ from src.web.validators.authorized_meals import validar_formato
 from src.web.handlers import errors
 from src.web.validators.summaries import validar_filtros_resumen
 
+import re
+from datetime import date
+
 bp = Blueprint("summaries", __name__)
 
 def _validar_formato_y_rol():
@@ -50,6 +53,8 @@ def _csv_resumen(nombre, metricas, grupos, totales, filtros, encabezados=None):
         etiqueta = grupo["grupo"]
         if isinstance(etiqueta, dict):  # sector o menú vienen como {"id", "nombre"}
             etiqueta = etiqueta["nombre"]
+        elif isinstance(etiqueta, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", etiqueta):
+            etiqueta = date.fromisoformat(etiqueta).strftime("%d/%m/%Y")  # día o semana
         filas.append([etiqueta] + valores(grupo))
     filas.append(["Total regular"] + valores(totales["regular"]))
     filas.append(["Total excepción"] + valores(totales["excepcion"]))
