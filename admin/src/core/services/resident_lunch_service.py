@@ -124,6 +124,7 @@ def generar_almuerzos_residentes(
             for row in db.session.execute(stmt_ocupados).all()
         }
 
+        ahora = datetime.now()
         # 5. Procesamiento eficiente día por día
         for fecha_actual in fechas_a_cargar:
             # Reutilizar pedido existente o crear uno nuevo
@@ -136,6 +137,8 @@ def generar_almuerzos_residentes(
                     fecha_desde=fecha_actual,
                     fecha_hasta=fecha_actual,
                     estado=EstadoPedidoEnum.autorizado,
+                    usuario_autorizador_id=usuario_id,
+                    fecha_autorizacion=ahora,
                 )
                 db.session.add(pedido)
                 db.session.flush()
@@ -185,32 +188,43 @@ def generar_almuerzos_residentes(
                     tipo_menu_id=tipo_menu,
                     condicion=CondicionEnum.regular,
                     estado_autorizacion=EstadoAutorizacionEnum.autorizada,
+                    usuario_autorizador_id=usuario_id,
+                    fecha_autorizacion=ahora,
                 )
                 db.session.add(detalle_nuevo)
                 almuerzos_ocupados[clave_ocupado] = (pedido.id, sector_residentes.nombre)
                 generados_count += 1
 
-        # 6. Auditoría de la operación
-        registro_auditoria = RegistroOperacion(
-            usuario_id=usuario_id,
-            tipo_operacion="GENERACION_ALMUERZOS_RESIDENTES",
-            tabla_afectada="pedidos",
-            id_registro=pedidos_afectados[0] if pedidos_afectados else None,
-            fecha_hora=datetime.now(),
-            descripcion=(
-                f"Generación de almuerzos de residentes ({f_desde.isoformat()} a {f_hasta.isoformat()}). "
-                f"Generados: {generados_count}, Omitidos: {len(omitidos)}."
-            ),
-        )
-        db.session.add(registro_auditoria)
+        # 6. Commit de los pedidos y detalles de almuerzo generados
         db.session.commit()
 
-    except Exception:
+        # 7. Auditoría de la operación (aislada para que discrepancias de esquema no anulen los almuerzos)
+        try:
+            registro_auditoria = RegistroOperacion(
+                usuario_id=usuario_id,
+                tipo_operacion="GENERACION_ALMUERZOS_RESIDENTES",
+                tabla_afectada="pedidos",
+                id_registro=pedidos_afectados[0] if pedidos_afectados else None,
+                fecha_hora=datetime.now(),
+                descripcion=(
+                    f"Generación de almuerzos de residentes ({f_desde.isoformat()} a {f_hasta.isoformat()}). "
+                    f"Generados: {generados_count}, Omitidos: {len(omitidos)}."
+                ),
+            )
+            db.session.add(registro_auditoria)
+            db.session.commit()
+        except Exception as audit_err:
+            db.session.rollback()
+            current_app.logger.warning(
+                "No se pudo registrar la auditoría en registro_operaciones: %s", audit_err
+            )
+
+    except Exception as exc:
         db.session.rollback()
         current_app.logger.exception(
             "Error al generar almuerzos de residentes para el usuario %s", usuario_id
         )
-        return None, "No se pudieron generar los almuerzos de residentes. Intente nuevamente.", 500, None
+        return None, f"Error en la base de datos o servidor: {str(exc)}", 500, str(exc)
 
     current_app.logger.info(
         "Usuario %s generó %s almuerzos de residentes (%s omitidos) entre %s y %s",

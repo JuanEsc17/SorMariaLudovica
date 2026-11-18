@@ -3,7 +3,7 @@ from sqlalchemy import or_
 
 from src.core.database import db
 from src.core.models.DetalleEntrega import DetalleEntrega
-from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum
+from src.core.models.DetallePedido import DetallePedido, EstadoAutorizacionEnum, TipoComidaEnum
 from src.core.models.Pedido import EstadoPedidoEnum, Pedido
 from src.core.models.Personal import Personal
 
@@ -38,13 +38,15 @@ def _ordenar(consulta):
     )
 
 
-def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None,
+
+def buscar_comidas_autorizadas(fecha_desde=None, fecha_hasta=None, dni=None, nombre=None,
                                 sector_id=None, tipo_comida=None):
     """
     Busca comidas autorizadas aplicando los filtros recibidos (todos opcionales y combinables).
 
     Args:
-        fecha: date de la comida.
+        fecha_desde: date de inicio del rango.
+        fecha_hasta: date de fin del rango.
         dni: DNI exacto de la persona.
         nombre: texto a buscar en nombre o apellido.
         sector_id: id del sector del pedido.
@@ -54,8 +56,8 @@ def buscar_comidas_autorizadas(fecha=None, dni=None, nombre=None,
         Lista de tuplas (DetallePedido, entrega_id o None).
     """
     consulta = consulta_comidas_autorizadas()
-    if fecha:
-        consulta = consulta.filter(DetallePedido.fecha == fecha)
+    if fecha_desde and fecha_hasta:
+        consulta = consulta.filter(DetallePedido.fecha.between(fecha_desde, fecha_hasta))
     if dni:
         consulta = consulta.filter(Personal.dni == dni)
     if nombre:
@@ -133,3 +135,65 @@ def resumir(filas):
         "total_entregadas": entregadas,
         "total_pendientes": total - entregadas,
     }
+
+def estados_vacios():
+    """Las 4 comidas arrancan como no autorizadas."""
+    return {tipo.value: "no_autorizada" for tipo in TipoComidaEnum}
+
+
+def agrupar_por_persona(filas):
+    """
+    Convierte la lista de comidas en una lista de personas con el estado de cada comida.
+
+    Una persona aparece una vez por día. Cada comida queda como:
+        - "entregada": autorizada y ya retirada (tiene entrega).
+        - "pendiente": autorizada pero todavía no retirada.
+        - "no_autorizada": no tiene autorización ese día.
+
+    Args:
+        filas: lista de tuplas (DetallePedido, entrega_id o None), ya ordenadas.
+
+    Returns:
+        Lista de diccionarios {persona, fecha, sector, tipo_menu, comidas}.
+    """
+    personas = {}
+    for detalle, entrega_id in filas:
+        clave = (detalle.personal_id, detalle.fecha)
+        if clave not in personas:
+            personas[clave] = {
+                "persona": serializar_persona(detalle.personal),
+                "fecha": detalle.fecha.isoformat(),
+                "sectores": [],
+                "tipos_menu": [],
+                "comidas": estados_vacios(),
+            }
+        item = personas[clave]
+        estado = "entregada" if entrega_id is not None else "pendiente"
+        item["comidas"][detalle.tipo_comida.value] = estado
+        if detalle.sector.nombre not in item["sectores"]:
+            item["sectores"].append(detalle.sector.nombre)
+        if detalle.tipo_menu.nombre not in item["tipos_menu"]:
+            item["tipos_menu"].append(detalle.tipo_menu.nombre)
+
+    return [
+        {
+            "persona": item["persona"],
+            "fecha": item["fecha"],
+            "sector": ", ".join(item["sectores"]),
+            "tipo_menu": ", ".join(item["tipos_menu"]),
+            "comidas": item["comidas"],
+        }
+        for item in personas.values()
+    ]
+
+def paginar(items, page, per_page):
+    """
+    Devuelve la página pedida de una lista ya armada.
+
+    Returns:
+        Tupla (items de la página, total, cantidad de páginas).
+    """
+    total = len(items)
+    pages = (total + per_page - 1) // per_page if total else 1
+    inicio = (page - 1) * per_page
+    return items[inicio:inicio + per_page], total, pages

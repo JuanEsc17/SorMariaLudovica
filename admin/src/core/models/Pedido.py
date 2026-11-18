@@ -2,7 +2,7 @@ import enum
 from datetime import date, datetime
 from typing import Optional, List
 from sqlalchemy import Date, DateTime, Enum, ForeignKey, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from src.core.database import BaseModel
 
@@ -68,10 +68,8 @@ class Pedido(BaseModel):
         cascade="all, delete-orphan",
     )
 
-    # Compatibilidad
-    @property
-    def id_pedido(self) -> int:
-        return self.id
+    # Compatibilidad (queries y atributos)
+    id_pedido = synonym("id")
 
     def __repr__(self) -> str:
         return (

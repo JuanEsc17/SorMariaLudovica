@@ -22,8 +22,8 @@
             <div class="users-form-grid">
                 <label class="users-field">
                     Elementos por página *
-                    <input type="number" name="items_por_pagina" value="{{ items }}"
-                           min="1" max="{{ max_items }}" required>
+                    <input type="number" name="items_por_pagina" value="{{ items }}" min="1" max="{{ max_items }}"
+                        required>
                     <span class="users-field-help">
                         Entre 1 y {{ max_items }}. Se aplica a todos los listados.
                     </span>
@@ -47,8 +47,8 @@
 
         <form method="POST" action="{{ url_for('ajustes.actualizar_mantenimiento') }}" class="users-form">
             <div class="users-form-check">
-                <input type="checkbox" name="mantenimiento_activo" id="check_mantenimiento"
-                       {% if mantenimiento %}checked{% endif %}>
+                <input type="checkbox" name="mantenimiento_activo" id="check_mantenimiento" {% if mantenimiento
+                    %}checked{% endif %}>
                 <label for="check_mantenimiento">
                     Activar modo mantenimiento
                     <span>Si está activo, solo los administradores podrán usar el sistema.</span>
@@ -72,6 +72,47 @@
             {% endif %}
         </form>
     </section>
+    <!-- Horarios de pedidos y comidas -->
+    <section class="panel users-section">
+        <div class="users-section__header">
+            <h2>Horarios de pedidos y comedor</h2>
+            <p>Define el horario límite del día anterior para pedidos y la franja horaria de cada comida.</p>
+        </div>
 
+        <form method="POST" action="{{ url_for('ajustes.actualizar_horarios') }}" class="users-form">
+            <div class="users-form-grid">
+                <label class="users-field">
+                    Horario de corte (día anterior) *
+                    <input type="time" name="horario_corte" value="{{ horario_corte }}" required>
+                    <span class="users-field-help">
+                        Hora límite del día previo para cargar, editar o eliminar pedidos (HH:MM).
+                    </span>
+                </label>
+
+                {% for clave, etiqueta in [
+                ('desayuno', 'Desayuno'),
+                ('almuerzo', 'Almuerzo'),
+                ('merienda', 'Merienda'),
+                ('cena', 'Cena')
+                ] %}
+                <label class="users-field">
+                    {{ etiqueta }} (inicio y fin) *
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input type="time" name="{{ clave }}_inicio" value="{{ horarios_comida[clave].inicio }}"
+                            aria-label="{{ etiqueta }} inicio" required>
+                        <input type="time" name="{{ clave }}_fin" value="{{ horarios_comida[clave].fin }}"
+                            aria-label="{{ etiqueta }} fin" required>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+
+            {% if tiene_permiso('setting_update') %}
+            <div class="users-form-actions">
+                <button type="submit" class="btn btn--primary">Guardar horarios</button>
+            </div>
+            {% endif %}
+        </form>
+    </section>
 </div>
 {% endblock %}

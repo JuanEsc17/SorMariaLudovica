@@ -1,52 +1,94 @@
 """Endpoints de la API para consultar comidas autorizadas."""
 from flask import Blueprint, current_app, g, jsonify, request
 
+from src.core.models.DetallePedido import TipoComidaEnum
 from src.core.services import comidas_autorizadas_service as service
+from src.core.services.ajuste_service import AjusteService
 from src.web.handlers import errors
-from src.web.decorators.auth import api_permiso_requerido
-from src.web.validators.authorized_meals import validar_fecha_persona, validar_filtros
+from src.web.decorators.auth import SERVICIO_ALIMENTACION, api_permiso_requerido
+from src.web.helpers.csv_export import respuesta_csv
+from src.web.validators.authorized_meals import (validar_fecha_persona, validar_filtros,
+                                                 validar_formato)
+from datetime import date
+
 
 bp = Blueprint("authorized_meals", __name__)
-
-
+ENCABEZADOS_CSV = ["Fecha", "Apellido y nombre", "DNI", "Sector",
+                   "Desayuno", "Almuerzo", "Merienda", "Cena", "Tipo de menú"]
+TEXTO_ESTADO = {
+    "pendiente": "Pendiente",
+    "entregada": "Entregada",
+    "no_autorizada": "No autorizada",
+}
+def _fila_csv(item):
+    """Convierte una persona agrupada en una fila del CSV."""
+    persona = item["persona"]
+    return [
+        date.fromisoformat(item["fecha"]).strftime("%d/%m/%Y"), #devuelve fecha en el csv  xq sino no sabes de que dia es cada fila 
+        f"{persona['apellido']}, {persona['nombre']}",
+        persona["dni"],
+        item["sector"],
+        *[TEXTO_ESTADO[item["comidas"][tipo.value]] for tipo in TipoComidaEnum],
+        item["tipo_menu"],
+    ]
 @bp.route("/", strict_slashes=False)
 @api_permiso_requerido("authorized_meal_index")
 def listar_comidas_autorizadas():
     """
-    GET /api/authorized-meals - Consulta comidas autorizadas.
+    GET /api/authorized-meals - Personas con comidas autorizadas y su estado.
 
-    Query params (al menos uno, combinables):
-        - fecha: YYYY-MM-DD
-        - dni: DNI de la persona
-        - nombre: nombre o apellido (búsqueda parcial)
-        - sector_id: id del sector
-        - tipo_comida: desayuno | almuerzo | merienda | cena
+    Query params (opcionales, combinables):
+        - fecha: YYYY-MM-DD (por defecto hoy)
+        - dni, nombre (nombre o apellido), sector_id, tipo_comida
+        - page: número de página (por defecto 1)
+        - formato: json (por defecto) | csv
+          Con csv: fecha_desde y fecha_hasta obligatorios, sin paginación,
+          solo rol Servicio de Alimentación.
 
     Respuesta:
-        - Totales autorizados/entregados/pendientes y listado de comidas,
-          indicando si cada una ya fue entregada.
-        - 400 si no se envía ningún filtro o alguno es inválido.
+        - 200 con totales e items (una persona por día con el estado de cada comida).
+        - 400 si algún filtro, el formato o el rango es inválido.
+        - 403 si pide CSV un usuario sin rol Servicio de Alimentación.
     """
-    filtros, errores_validacion = validar_filtros(request.args)
+    formato, error = validar_formato(request.args)
+    if error:
+        return errors.bad_request(description="Formato inválido.", details={"formato": error})
+
+    exportar = formato == "csv"
+    if exportar and g.usuario.rol.nombre != SERVICIO_ALIMENTACION:
+        current_app.logger.warning("Usuario %s intentó exportar sin rol permitido", g.usuario.id)
+        return errors.forbidden()
+
+    filtros, errores_validacion = validar_filtros(request.args, exportar=exportar)
     if errores_validacion:
         current_app.logger.info("Filtros inválidos en %s: %s", request.path, errores_validacion)
         return errors.bad_request(description="Filtros de búsqueda inválidos.",
-                                   details=errores_validacion)
+                                  details=errores_validacion)
 
+    page = filtros.pop("page", 1)
     filas = service.buscar_comidas_autorizadas(**filtros)
-    current_app.logger.info(
-        "Usuario %s consultó comidas autorizadas (%s resultados)",
-          g.usuario.id, len(filas)
-    )
+    personas = service.agrupar_por_persona(filas)
+    current_app.logger.info("Usuario %s consultó comidas autorizadas (%s personas)",
+                            g.usuario.id, len(personas))
 
+    if exportar:
+        nombre = f"comidas_autorizadas_{filtros['fecha_desde']}_{filtros['fecha_hasta']}.csv"
+        return respuesta_csv(nombre, ENCABEZADOS_CSV, [_fila_csv(p) for p in personas])
+
+    per_page = AjusteService.items_por_pagina()
+    items, total, pages = service.paginar(personas, page, per_page)
     filtros_respuesta = {
-        clave: (valor.isoformat() if clave == "fecha" else getattr(valor, "value", valor))
+        clave: valor.isoformat() if hasattr(valor, "isoformat") else getattr(valor, "value", valor)
         for clave, valor in filtros.items()
     }
     return jsonify({
         "filtros": filtros_respuesta,
         **service.resumir(filas),
-        "resultados": [service.serializar_comida(d, e) for d, e in filas],
+        "items": items,
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
     }), 200
 
 
@@ -87,4 +129,6 @@ def comidas_autorizadas_persona(person_id):
         "fecha": fecha.isoformat(),
         **service.resumir(filas),
         "comidas": [service.serializar_comida(d, e) for d, e in filas],
+                "estados": (service.agrupar_por_persona(filas)[0]["comidas"]
+                    if filas else service.estados_vacios()),
     }), 200

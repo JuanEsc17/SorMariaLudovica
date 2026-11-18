@@ -1,8 +1,8 @@
 import enum
 from datetime import date, datetime
 from typing import Optional, List
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, func,UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, func, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from src.core.database import BaseModel
 
@@ -87,30 +87,14 @@ class DetallePedido(BaseModel):
         back_populates="detalle_pedido"
     )
 
-    # Compatibilidad con nombres de atributos previos
-    @property
-    def id_detalle_pedido(self) -> int:
-        return self.id
-
-    @property
-    def persona_id(self) -> int:
-        return self.personal_id
-
-    @persona_id.setter
-    def persona_id(self, value: int) -> None:
-        self.personal_id = value
+    # Compatibilidad con nombres de atributos previos (en queries SQLAlchemy y en instancias)
+    id_detalle_pedido = synonym("id")
+    persona_id = synonym("personal_id")
+    usuario_autorizo_id = synonym("usuario_autorizador_id")
 
     @property
     def persona(self):
         return self.personal
-
-    @property
-    def usuario_autorizo_id(self) -> Optional[int]:
-        return self.usuario_autorizador_id
-
-    @usuario_autorizo_id.setter
-    def usuario_autorizo_id(self, value: Optional[int]) -> None:
-        self.usuario_autorizador_id = value
 
     @property
     def usuario_autorizo(self):

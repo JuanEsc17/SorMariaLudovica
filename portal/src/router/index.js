@@ -41,7 +41,7 @@ const router = createRouter({
     {
       path: '/autorizaciones',
       name: 'autorizaciones',
-      component: HomeView,
+      component: () => import('../views/AuthorizationsView.vue'),
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
@@ -51,10 +51,22 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
     },
     {
+      path: '/alimentacion/cupos',
+      name: 'cupos',
+      component: () => import('../views/QuotasView.vue'),
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
+      path: '/alimentacion/residentes',
+      name: 'almuerzos-residentes',
+      component: () => import('../views/ResidentLunchesView.vue'),
+      meta: { requiresAuth: true, roles: ['Servicio de Alimentacion', 'Servicio de Alimentación'] },
+    },
+    {
       path: '/comedor',
       name: 'comedor',
-      component: HomeView,
-      meta: { requiresAuth: true, roles: ['Sector Comedor'] },
+      component: () => import('../views/KioskView.vue'),
+      meta: { requiresAuth: true, roles: ['Sector Comedor'], kiosk: true },
     },
     // LA RUTA COMODÍN SIEMPRE VA AL FINAL DE TODO
     {
@@ -105,6 +117,13 @@ router.beforeEach(async (to, from, next) => {
   if (authStore.isAuthenticated) {
     if (authStore.userRole === 'Administrador') {
       return next({ path: '/unauthorized' })
+    }
+        // La raíz ('/' o rutas inexistentes que caen en el comodín) lleva a la pantalla inicial del rol
+    if (to.path === '/') {
+      const inicial = authStore.getRutaInicialPorRol()
+      if (inicial !== '/') {
+        return next({ path: inicial, replace: true })
+      }
     }
     if (to.meta.roles && to.meta.roles.length > 0) {
       if (!to.meta.roles.includes(authStore.userRole)) {
