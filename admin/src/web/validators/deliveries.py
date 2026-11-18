@@ -1,10 +1,10 @@
 """Validaciones del lado del servidor para los endpoints de entregas."""
+import re
 from datetime import date
 
 from src.core.models.DetallePedido import TipoComidaEnum
 from src.web.validators.authorized_meals import TIPOS_COMIDA, validar_fecha
 
-import re
 
 def entero_positivo(valor):
     """Devuelve el valor como int si es un entero positivo; si no, None."""
@@ -61,10 +61,13 @@ def _validar_tercero(valor, errores):
     if not re.fullmatch(r"[0-9]{7,8}", dni):
         errores["responsable_tercero"] = "El DNI del tercero debe tener 7 u 8 dígitos numéricos."
         return None
-    if not nombre or not apellido:
-        errores["responsable_tercero"] = "El nombre y el apellido del tercero son obligatorios."
+    patron_nombre = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' ]{2,100}"
+    if not re.fullmatch(patron_nombre, nombre) or not re.fullmatch(patron_nombre, apellido):
+        errores["responsable_tercero"] = ("El nombre y el apellido del tercero deben tener "
+                                          "entre 2 y 100 letras.")
         return None
     return {"dni": dni, "nombre": nombre, "apellido": apellido}
+
 
 def validar_nueva_entrega(datos):
     """
@@ -138,6 +141,7 @@ def validar_nueva_entrega(datos):
                                       "incluye más de una persona.")
 
     return limpios, errores
+
 
 def validar_filtros_listado(args, fecha_por_defecto=None):
     """
