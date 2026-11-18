@@ -15,20 +15,127 @@ export const useKioskStore = defineStore('kiosk', () => {
     const buscando = ref(false) // true mientras se hace la búsqueda
     const busquedaHecha = ref(false) // para mostrar no se encontraron despues de buscar)
     const errorBusqueda = ref('')
+
+    const seleccionadas = ref([])       // items agregados al retiro
+    const sectores = ref([])
+    const sectorId = ref(null)
+
+    const responsable = ref({ tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } })
+    const enviando = ref(false)
+    const mensajeExito = ref('')
+    const mensajeError = ref('')
+    const puedeReintentar = ref(false)   // true si falló por red o 500 (vale la pena reintentar)
+
+    //para mostrar las ultimas entregas 
+    const entregasRecientes = ref([])
+    const resumenDia = ref(null)
+    const errorResumen = ref('')
+
     // ==========================================
     // GETTERS (PROPIEDADES COMPUTADAS)
     // ==========================================
+    const requiereResponsable = computed(() => seleccionadas.value.length > 1)
+
     const validacion = computed(() =>
         modoBusqueda.value === 'dni' ? validarDni(texto.value) : validarNombre(texto.value)
     )
+    // Errores del tercero, campo por campo (se muestran debajo de cada input).
+    const erroresTercero = computed(() => {
+        const t = responsable.value.tercero
+        return {
+            dni: validarDni(t.dni).error,
+            nombre: validarNombre(t.nombre).error,
+            apellido: validarNombre(t.apellido).error,
+        }
+    })
+
+    const responsableValido = computed(() => {
+        if (!requiereResponsable.value) return true
+        const r = responsable.value
+        if (r.tipo === 'persona') return estaSeleccionada(r.personaId)
+        if (r.tipo === 'tercero') {
+            return validarDni(r.tercero.dni).valido
+            && validarNombre(r.tercero.nombre).valido
+            && validarNombre(r.tercero.apellido).valido
+        }
+    return false
+    })
+
+    const puedeConfirmar = computed(() =>
+        seleccionadas.value.length > 0 && responsableValido.value && !enviando.value
+    )
+
 
     // ==========================================
     // ACCIONES (ACTIONS)
     // ==========================================
-    function cambiarComida(nueva, manual = true){
+
+    function limpiarMensajes() {
+    mensajeExito.value = ''
+    mensajeError.value = ''
+    puedeReintentar.value = false
+    }
+
+    function vaciarRetiro() {
+    seleccionadas.value = []
+    sectorId.value = null
+    responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
+    mensajeError.value = ''
+    puedeReintentar.value = false
+    }
+
+    function estaSeleccionada(personaId) {
+        return seleccionadas.value.some((item) => item.persona.id === personaId)
+    }
+
+    function agregarPersona(item) {
+        if (item.comidas[comida.value] !== 'pendiente') return
+        limpiarMensajes()
+        if (!estaSeleccionada(item.persona.id)) seleccionadas.value.push(item)
+    
+    }
+
+    function quitarPersona(personaId) {
+        seleccionadas.value = seleccionadas.value.filter((i) => i.persona.id !== personaId)
+    }
+
+    async function cargarSectores() {
+        if (sectores.value.length) return               // ya cargados
+        try {
+            sectores.value = await apiClient.get('/sectors/')
+        } catch (err) {
+            errorBusqueda.value = mensajeDeError(err)
+        }
+    }
+// Personas del sector con la comida en curso PENDIENTE.
+    async function buscarPorSector(id) {
+        limpiarMensajes()
+        sectorId.value = id
+        buscando.value = true
+        errorBusqueda.value = ''
+        try {
+            const items = await traerTodasLasPaginas({ sector_id: id, tipo_comida: comida.value })
+            resultados.value = items.filter((i) => i.comidas[comida.value] === 'pendiente')
+            busquedaHecha.value = true
+        } catch (err) {
+            errorBusqueda.value = mensajeDeError(err)
+        } finally {
+            buscando.value = false
+        }
+    }
+
+    function seleccionarTodos() {
+        resultados.value.forEach(agregarPersona)
+    }
+
+    function cambiarComida(nueva, manual = true) {
         if (nueva === comida.value) return
+        limpiarMensajes()
         comida.value = nueva
         comidaManual.value = manual
+        seleccionadas.value = []   // lo seleccionado era para la otra comida
+        resultados.value = []
+        busquedaHecha.value = false
     }
     function cambiarModo(modo){
         modoBusqueda.value = modo
@@ -51,8 +158,8 @@ export const useKioskStore = defineStore('kiosk', () => {
         texto.value = texto.value.slice(0, -1)
     }
     async function buscar(){
-        //capa 3: aunque el botón esté deshabilitado, se vuelve a validar acá.}
-  
+        //aunque el botón esté deshabilitado, se vuelve a validar acá.
+        limpiarMensajes()
         if (!validacion.value.valido){
             errorBusqueda.value = validacion.value.error || 'Completa la búsqueda antes de continuar'
             return
@@ -89,10 +196,126 @@ export const useKioskStore = defineStore('kiosk', () => {
         } while (page <= pages)
         return items
     }
+
+    // Después de un 409: vuelve a pedir el estado de las personas del retiro y de la lista,
+    // y saca del retiro a quienes ya no tienen la comida pendiente.
+    async function recargarEstados(){
+        const todos = [...seleccionadas.value, ...resultados.value]
+        const dnis = [...new Set(todos.map((i) => i.persona.dni))] // sin duplicados
+
+        const frescos = {}
+        for (const dni of dnis){
+            const items = await traerTodasLasPaginas({ dni})
+        
+            items.forEach((i) => {
+                frescos[i.persona.id] = i
+            })
+        }
+        const actualizar = (i)=> frescos[i.persona.id] || i
+        resultados.value = resultados.value.map(actualizar)
+        seleccionadas.value = seleccionadas.value
+            .map(actualizar)
+            .filter((i) => i.comidas[comida.value] === 'pendiente')
+
+
+    }
+
+    function elegirResponsablePersona(personaId) {
+        responsable.value.tipo = 'persona'
+        responsable.value.personaId = personaId
+    }
+    function elegirResponsableTercero() {
+    responsable.value.tipo = 'tercero'
+    responsable.value.personaId = null
+    }
+
+    // Arma el cuerpo del POST. NO se manda tipo_menu: el back lo toma de la autorización.
+    function armarCuerpo() {
+    const cuerpo = {
+        tipo_comida: comida.value,
+        personas: seleccionadas.value.map((i) => i.persona.id),
+    }
+    if (requiereResponsable.value) {
+        if (responsable.value.tipo === 'persona') {
+        cuerpo.responsable_id = responsable.value.personaId
+        } else {
+        const t = responsable.value.tercero
+        cuerpo.responsable_tercero = { dni: t.dni.trim(), nombre: t.nombre.trim(), apellido: t.apellido.trim() }
+        }
+    }
+    return cuerpo
+    }
+
+    async function confirmarEntrega() {
+    if (!puedeConfirmar.value) return          // capa 3 de nuevo
+    enviando.value = true
+    mensajeError.value = ''
+    puedeReintentar.value = false
+    try {
+        await apiClient.post('/deliveries', armarCuerpo())
+        const n = seleccionadas.value.length
+        mensajeExito.value = `Entrega registrada: ${comida.value} para ${n} persona${n > 1 ? 's' : ''}.`
+        vaciarRetiro()
+        resultados.value = []
+        cargarRecientes()                        
+    } catch (err) {
+        mensajeError.value = mensajeDeError(err)
+        // status 0 = sin conexión (lo arma apiClient); >= 500 = error del servidor.
+        // 400 y 409 no se reintentan: hay que corregir los datos.
+        puedeReintentar.value = !(err instanceof ApiError) || err.status === 0 || err.status >= 500
+        if (err instanceof ApiError && err.status === 409) {
+            try {
+                await recargarEstados()                     // las tarjetas pasan a "Entregada"
+            } catch {
+                // si falla la recarga, queda lo anterior; el mensaje del 409 se sigue viendo
+            }
+            cargarRecientes()
+        }
+    } finally {
+        enviando.value = false
+    }
+    }
+
+    // Entregas de hoy de la comida en curso (el Comedor ve las del día por defecto).
+    async function cargarRecientes() {
+        try {
+            const data = await apiClient.get(`/deliveries?${new URLSearchParams({ tipo_comida: comida.value })}`)
+            entregasRecientes.value = data.items
+        } catch {
+            // si falla, se mantiene la lista anterior; el banner de conexión avisa
+        }
+    }
+
+    // Totales autorizados vs. entregados del día, por comida y tipo de menú.
+    async function cargarResumen() {
+        errorResumen.value = ''
+        try {
+            resumenDia.value = await apiClient.get('/deliveries/summary')
+        } catch (err) {
+            errorResumen.value = mensajeDeError(err)
+        }
+    }
+
     function mensajeDeError(error) {
         if (error instanceof ApiError) return error.message // error que devolvio la api
         return 'Error de conexión. Intenta nuevamente.'
     }
+
+    // Deja el kiosco como recién abierto: sin datos de la persona anterior.
+    function reiniciar() {
+    texto.value = ''
+    resultados.value = []
+    busquedaHecha.value = false
+    errorBusqueda.value = ''
+    seleccionadas.value = []
+    responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
+    mensajeExito.value = ''
+    mensajeError.value = ''
+    sectorId.value = null
+    comidaManual.value = false   // vuelve a la comida según el horario
+    puedeReintentar.value = false
+    }
+
     return {
         comida,
         comidaManual,
@@ -110,6 +333,37 @@ export const useKioskStore = defineStore('kiosk', () => {
         limpiarTexto,
         buscar,
         traerTodasLasPaginas,
+        limpiarMensajes,
         mensajeDeError,
+        estaSeleccionada,
+        agregarPersona,
+        quitarPersona,
+        cargarSectores,
+        buscarPorSector,
+        seleccionarTodos,
+        seleccionadas,
+        sectores,
+        sectorId,
+        responsable,
+        elegirResponsablePersona,
+        elegirResponsableTercero,
+        requiereResponsable,
+        erroresTercero,
+        responsableValido,
+        puedeConfirmar,
+        confirmarEntrega,
+        enviando,
+        mensajeExito,
+        mensajeError,
+        vaciarRetiro,
+        cargarRecientes,
+        entregasRecientes,
+        cargarResumen,
+        resumenDia,
+        reiniciar,
+        errorResumen,
+        puedeReintentar,
+        recargarEstados,
+   
     }
 })
