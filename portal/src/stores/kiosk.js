@@ -339,7 +339,6 @@ export const useKioskStore = defineStore('kiosk', () => {
         buscar,
         traerTodasLasPaginas,
         limpiarMensajes,
-        limpiarErrores,
         mensajeDeError,
         estaSeleccionada,
         agregarPersona,
