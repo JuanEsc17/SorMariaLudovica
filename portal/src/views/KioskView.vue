@@ -22,6 +22,8 @@ import { useInactivity } from '@/composables/useInactivity'
 import { useHealthCheck } from '@/composables/useHealthCheck'
 import ConnectionBanner from '@/components/kiosk/ConnectionBanner.vue'
 
+import { useToast } from '@/composables/useToast'
+
 const { conectado } = useHealthCheck()
 
 const configStore = useConfigStore()
@@ -105,6 +107,28 @@ function irAModoIndividual() {
 }
 
 
+const toast = useToast()
+
+function sesionVencida() {
+  kiosk.limpiarTexto()     // borra el texto buscado y errorBusqueda
+  kiosk.vaciarRetiro()     // descarta las personas/comidas de la operación en curso
+  authStore.logoutLocal()
+  toast.warning('La sesión venció. Ingresá nuevamente para continuar.', 8000)
+  router.push({ path: '/login', query: { redirect: '/comedor' } })
+}
+onMounted(() => window.addEventListener('auth:unauthorized', sesionVencida))
+onUnmounted(() => window.removeEventListener('auth:unauthorized', sesionVencida))
+
+const nombreComida = computed(() =>
+  kiosk.comida.charAt(0).toUpperCase() + kiosk.comida.slice(1)
+)
+
+// Deja de usar la comida elegida a mano y vuelve a la que corresponde por horario.
+function volverAAutomatica() {
+  kiosk.comidaManual = false
+  kiosk.cambiarComida(configStore.comidaSegunHora(ahora.value), false)
+}
+
 </script>
 
 <template>
@@ -138,7 +162,13 @@ function irAModoIndividual() {
           </button>
         </div>
       </div>
-
+      <p class="comida-en-curso" aria-live="polite">
+        Comida en curso: <strong>{{ nombreComida }}</strong>
+        <span class="origen">{{ kiosk.comidaManual ? '(elegida a mano)' : '(según horario)' }}</span>
+        <button v-if="kiosk.comidaManual" class="btn-auto" @click="volverAAutomatica">
+          Volver a automática
+        </button>
+      </p>
       <!-- búsqueda (izq) + retiro (der) -->
       <div class="columnas">
         <section class="panel">
@@ -149,20 +179,25 @@ function irAModoIndividual() {
               <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
                       @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
               </div>
-                  <input
-                    class="campo"
-                    :value="kiosk.texto"
-                    :readonly="kiosk.modoBusqueda === 'dni'"
-                    :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
-                    :placeholder="kiosk.modoBusqueda === 'dni' ? 'DNI (7 u 8 dígitos)' : 'Nombre o apellido'"
-                    :aria-invalid="Boolean(kiosk.validacion.error)"
-                    autocomplete="off"
-                    @input="alEscribir"
-                    @keyup.enter="kiosk.buscar()"
-                  />
-                  <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" class="error" role="alert">
-                    ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
-                  </p>
+                <label for="busqueda" class="etiqueta">
+                  {{ kiosk.modoBusqueda === 'dni' ? 'DNI de la persona' : 'Nombre o apellido' }}
+                </label>
+                <input
+                  id="busqueda"
+                  class="campo"
+                  :value="kiosk.texto"
+                  :readonly="kiosk.modoBusqueda === 'dni'"
+                  :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
+                  :placeholder="kiosk.modoBusqueda === 'dni' ? '7 u 8 dígitos' : 'Ej.: Pérez'"
+                  :aria-invalid="Boolean(kiosk.validacion.error)"
+                  aria-describedby="busqueda-error"
+                  autocomplete="off"
+                  @input="alEscribir"
+                  @keyup.enter="kiosk.buscar()"
+                />
+                <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" id="busqueda-error" class="error" role="alert">
+                  ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
+                </p>
 
                   <NumericKeypad
                     v-if="kiosk.modoBusqueda === 'dni'"
@@ -210,7 +245,8 @@ function irAModoIndividual() {
             </div>
           </div>
     </template>
-      <DaySummary v-else :resumen="kiosk.resumenDia" />   
+    <DaySummary v-else :resumen="kiosk.resumenDia" :error="kiosk.errorResumen"
+            @reintentar="kiosk.cargarResumen()" />   
     </main>
   </div> 
 </template> 
@@ -292,6 +328,11 @@ function irAModoIndividual() {
 .campo[aria-invalid='true'] { 
   border-color: #c0392b; 
 }
+.etiqueta {
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin: 0;
+}
 .error { 
   color: #c0392b; 
   font-weight: 600; margin: 0; 
@@ -350,8 +391,26 @@ function irAModoIndividual() {
     display: grid; 
     gap: 1rem; 
     }
-
-
+.comida-en-curso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 1.6rem;
+}
+.comida-en-curso strong { color: #2f6f68; }
+.origen { font-size: 1rem; color: #555; }
+.btn-auto {
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 1px solid #2f6f68;
+  border-radius: 10px;
+  background: #fff;
+  color: #2f6f68;
+  font-size: 1rem;
+  font-weight: 600;
+}
 @media (min-width: 768px) and (max-width: 1024px) {   /* tablet */
   .columnas { grid-template-columns: 1fr 1fr; }
   .kiosco { padding: 0.75rem; }

@@ -1,11 +1,19 @@
 <script setup>
-defineProps({ resumen: { type: Object, default: null } })
+defineProps({
+  resumen: { type: Object, default: null },
+  error: { type: String, default: '' },
+})
+const emit = defineEmits(['reintentar'])
 </script>
 
 <template>
   <section class="resumen-dia">
     <h2>Resumen del día</h2>
-    <p v-if="!resumen">Cargando…</p>
+    <div v-if="error" class="error" role="alert">
+      <p>✕ {{ error }}</p>
+      <button class="btn-reintentar" @click="emit('reintentar')">Reintentar</button>
+    </div>
+    <p v-else-if="!resumen">Cargando…</p>
     <template v-else>
       <p class="totales">
         Autorizadas: <strong>{{ resumen.total_autorizadas }}</strong> ·
@@ -55,4 +63,21 @@ th, td {
     background: #f4f6f5; 
     font-weight: 700; 
     }
+
+.error {
+    background: #fbe4e2;
+    color: #9b2c22;
+    font-weight: 600;
+    padding: 1rem;
+    border-radius: 12px;
+}
+.btn-reintentar {
+    min-height: 52px;
+    padding: 0 1.25rem;
+    border: none;
+    border-radius: 10px;
+    background: #2f6f68;
+    color: #fff;
+    font-size: 1.05rem;
+}
 </style>

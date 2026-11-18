@@ -1,10 +1,16 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useKioskStore } from '@/stores/kiosk'
 
 defineProps({ conectado: { type: Boolean, default: true } })
 const kiosk = useKioskStore()
 const revisando = ref(false)   // false = armando el retiro, true = pantalla de resumen
+
+// Si el retiro queda vacío (inactividad, entrega exitosa, quitar a todos),
+// se vuelve al paso de armado para que la próxima persona no caiga en el resumen.
+watch(() => kiosk.seleccionadas.length, (n) => {
+  if (!n) revisando.value = false
+})
 
 function nombreResponsable() {
   const r = kiosk.responsable

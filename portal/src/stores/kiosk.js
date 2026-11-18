@@ -28,6 +28,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     //para mostrar las ultimas entregas 
     const entregasRecientes = ref([])
     const resumenDia = ref(null)
+    const errorResumen = ref('')
 
     // ==========================================
     // GETTERS (PROPIEDADES COMPUTADAS)
@@ -78,7 +79,7 @@ export const useKioskStore = defineStore('kiosk', () => {
     sectorId.value = null
     responsable.value = { tipo: null, personaId: null, tercero: { dni: '', nombre: '', apellido: '' } }
     mensajeError.value = ''
-}
+    }
 
     function estaSeleccionada(personaId) {
         return seleccionadas.value.some((item) => item.persona.id === personaId)
@@ -195,14 +196,37 @@ export const useKioskStore = defineStore('kiosk', () => {
         return items
     }
 
+    // Después de un 409: vuelve a pedir el estado de las personas del retiro y de la lista,
+    // y saca del retiro a quienes ya no tienen la comida pendiente.
+    async function recargarEstados(){
+        const todos = [...seleccionadas.value, ...resultados.value]
+        const dnis = [...new Set(todos.map((i) => i.persona.dni))] // sin duplicados
+
+        const frescos = {}
+        for (const dni of dnis){
+            const items = await traerTodasLasPaginas({ dni})
+        
+            items.forEach((i) => {
+                frescos[i.persona.id] = i
+            })
+        }
+        const actualizar = (i)=> frescos[i.persona.id] || i
+        resultados.value = resultados.value.map(actualizar)
+        seleccionadas.value = seleccionadas.value
+            .map(actualizar)
+            .filter((i) => i.comidas[comida.value] === 'pendiente')
+
+
+    }
+
     function elegirResponsablePersona(personaId) {
-  responsable.value.tipo = 'persona'
-  responsable.value.personaId = personaId
-}
-function elegirResponsableTercero() {
-  responsable.value.tipo = 'tercero'
-  responsable.value.personaId = null
-}
+        responsable.value.tipo = 'persona'
+        responsable.value.personaId = personaId
+    }
+    function elegirResponsableTercero() {
+    responsable.value.tipo = 'tercero'
+    responsable.value.personaId = null
+    }
 
     // Arma el cuerpo del POST. NO se manda tipo_menu: el back lo toma de la autorización.
     function armarCuerpo() {
@@ -236,6 +260,14 @@ function elegirResponsableTercero() {
         // 409: el back ya arma "Ya retiraron almuerzo del ...: Pérez, Ana" (qué persona y qué comida).
         // 400: datos inválidos / sin autorización / DNI de tercero registrado.
         mensajeError.value = mensajeDeError(err)
+        if (err instanceof ApiError && err.status === 409) {
+            try {
+                await recargarEstados()                     // las tarjetas pasan a "Entregada"
+            } catch {
+                // si falla la recarga, queda lo anterior; el mensaje del 409 se sigue viendo
+            }
+            cargarRecientes()
+        }
     } finally {
         enviando.value = false
     }
@@ -253,10 +285,11 @@ function elegirResponsableTercero() {
 
     // Totales autorizados vs. entregados del día, por comida y tipo de menú.
     async function cargarResumen() {
+        errorResumen.value = ''
         try {
             resumenDia.value = await apiClient.get('/deliveries/summary')
         } catch (err) {
-            mensajeError.value = mensajeDeError(err)
+            errorResumen.value = mensajeDeError(err)
         }
     }
 

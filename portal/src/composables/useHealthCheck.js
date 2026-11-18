@@ -1,14 +1,14 @@
 import {ref, onMounted,onUnmounted} from 'vue'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const BASE_URL = import.meta.env.VITE_API_URL || '/api'
 
 //consulta /api/health cadad intervaloms, si no responde a tiempo o da error, conectado = false
-export function useHealthCheck(intervaloMs = 15000, tmeoutMs = 5000) {
+export function useHealthCheck(intervaloMs = 15000, timeoutMs = 5000) {
     const conectado = ref(true)
     let id = null
     async function verificar(){
         const controller = new AbortController()
-        const corte = setTimeout(() => controller.abort(), tmeoutMs)
+        const corte = setTimeout(() => controller.abort(), timeoutMs)
         try {
             const resp = await fetch(`${BASE_URL}/health`, {signal: controller.signal})
             conectado.value = resp.ok
