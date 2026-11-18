@@ -53,7 +53,8 @@ def _validar_tercero(valor, errores):
     """Valida el tercero que retira (dni, nombre, apellido).
      Devuelve el dict limpio o None."""
     if not isinstance(valor, dict):
-        errores["responsable_tercero"] = "El tercero debe ser un objeto con dni, nombre y apellido."
+        errores["responsable_tercero"] = ("El tercero debe ser un objeto con "
+                                         "dni, nombre y apellido.")
         return None
     dni = str(valor.get("dni") or "").strip()
     nombre = str(valor.get("nombre") or "").strip()
@@ -82,7 +83,7 @@ def validar_nueva_entrega(datos):
     El responsable es obligatorio si hay más de una persona; con una sola,
     es esa persona.
     responsable_id debe ser una de las personas incluidas.
-    El tipo de menú NO se recibe (se toma de la solicitud autorizada); 
+    El tipo de menú NO se recibe (se toma de la solicitud autorizada);
     si viene, se ignora.
     La fecha, la hora y el usuario NO se reciben: los completa el servidor.
 
@@ -102,8 +103,7 @@ def validar_nueva_entrega(datos):
     if tipo_comida:
         limpios["tipo_comida"] = tipo_comida
     else:
-        errores["tipo_comida"] = _mensaje_tipo_comida()
-    
+        errores["tipo_comida"] = _mensaje_tipo_comida()    
     personas = datos.get("personas")
     if not isinstance(personas, list) or not personas:
         errores["personas"] = "Debe enviar una lista con al menos una persona (ids de personal)."
