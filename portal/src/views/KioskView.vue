@@ -18,6 +18,12 @@ import DaySummary from '@/components/kiosk/DaySummary.vue'
 
 import { useInactivity } from '@/composables/useInactivity'
 
+
+import { useHealthCheck } from '@/composables/useHealthCheck'
+import ConnectionBanner from '@/components/kiosk/ConnectionBanner.vue'
+
+const { conectado } = useHealthCheck()
+
 const configStore = useConfigStore()
 const kiosk = useKioskStore()
 const router = useRouter()
@@ -104,6 +110,7 @@ function irAModoIndividual() {
 <template>
   <div class="kiosco">
     <header class="kiosco-header">
+    <ConnectionBanner :conectado="conectado" />
       <div>
         <h1 class="titulo">Sector Comedor</h1>
         <p class="subtitulo">Entrega de pedidos</p>
@@ -118,93 +125,93 @@ function irAModoIndividual() {
       <button class="btn-modo" :class="{ activo: vista === 'entrega' }" @click="vista = 'entrega'">Entrega</button>
       <button class="btn-modo" :class="{ activo: vista === 'resumen' }" @click="verResumen">Resumen del día</button>
     </div>
-<main class="kiosco-main">
-  <template v-if="vista === 'entrega'">          <!-- NUEVO: abre la pestaña Entrega -->
-    <div class="barra">
-    <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
-    <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
-      <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
-        👤 Persona individual
-      </button>
-      <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
-        👥 Grupo por sector
-      </button>
-    </div>
-  </div>
-
-  <!-- Fila 2: búsqueda (izq) + retiro (der) -->
-  <div class="columnas">
-    <section class="panel">
-      <template v-if="modoRetiro === 'individual'">
-        <div class="modos">
-          <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
-                  @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
-          <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
-                  @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
-          </div>
-              <input
-                class="campo"
-                :value="kiosk.texto"
-                :readonly="kiosk.modoBusqueda === 'dni'"
-                :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
-                :placeholder="kiosk.modoBusqueda === 'dni' ? 'DNI (7 u 8 dígitos)' : 'Nombre o apellido'"
-                :aria-invalid="Boolean(kiosk.validacion.error)"
-                autocomplete="off"
-                @input="alEscribir"
-                @keyup.enter="kiosk.buscar()"
-              />
-              <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" class="error" role="alert">
-                ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
-              </p>
-
-              <NumericKeypad
-                v-if="kiosk.modoBusqueda === 'dni'"
-                :puede-buscar="kiosk.validacion.valido && !kiosk.buscando"
-                @digito="kiosk.agregarDigito"
-                @borrar="kiosk.borrarDigito"
-                @limpiar="kiosk.limpiarTexto"
-                @buscar="kiosk.buscar"
-              />
-              <button v-else class="btn-buscar" :disabled="!kiosk.validacion.valido || kiosk.buscando"
-                      @click="kiosk.buscar()">Buscar</button>
-          </template>
-
-            <template v-else>
-              <p class="ayuda">Elegí el sector. Se listan las personas con {{ kiosk.comida }} pendiente.</p>
-              <div class="sectores">
-                <button v-for="s in kiosk.sectores" :key="s.id" class="btn-modo"
-                        :class="{ activo: kiosk.sectorId === s.id }" @click="kiosk.buscarPorSector(s.id)">
-                  {{ s.nombre }}
-                </button>
-              </div>
-              <button v-if="kiosk.resultados.length" class="btn-buscar" @click="kiosk.seleccionarTodos()">
-                Seleccionar todos ({{ kiosk.resultados.length }})
-              </button>
-            </template>
-
-          <p v-if="kiosk.buscando">Buscando…</p>
-          <p v-else-if="kiosk.busquedaHecha && !kiosk.resultados.length">
-            No se encontraron personas con comidas autorizadas hoy.
-          </p>
-
-            <PersonCard
-              v-for="item in kiosk.resultados"
-              :key="item.persona.id"
-              :item="item"
-              :comida="kiosk.comida"
-              :seleccionada="kiosk.estaSeleccionada(item.persona.id)"
-              @agregar="kiosk.agregarPersona"
-            />
-    </section>
-
-        <div class="columna-derecha">  
-            <DeliveryPanel :conectado="true" />
-            <RecentDeliveries :entregas="kiosk.entregasRecientes" />
+    <main class="kiosco-main">
+      <template v-if="vista === 'entrega'">          <!-- abre la pestaña Entrega -->
+        <div class="barra">
+        <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
+        <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
+          <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
+            👤 Persona individual
+          </button>
+          <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
+            👥 Grupo por sector
+          </button>
         </div>
       </div>
-</template>
-  <DaySummary v-else :resumen="kiosk.resumenDia" />   
-</main>
+
+      <!-- búsqueda (izq) + retiro (der) -->
+      <div class="columnas">
+        <section class="panel">
+          <template v-if="modoRetiro === 'individual'">
+            <div class="modos">
+              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
+                      @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
+              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
+                      @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
+              </div>
+                  <input
+                    class="campo"
+                    :value="kiosk.texto"
+                    :readonly="kiosk.modoBusqueda === 'dni'"
+                    :inputmode="kiosk.modoBusqueda === 'dni' ? 'none' : 'text'"
+                    :placeholder="kiosk.modoBusqueda === 'dni' ? 'DNI (7 u 8 dígitos)' : 'Nombre o apellido'"
+                    :aria-invalid="Boolean(kiosk.validacion.error)"
+                    autocomplete="off"
+                    @input="alEscribir"
+                    @keyup.enter="kiosk.buscar()"
+                  />
+                  <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" class="error" role="alert">
+                    ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
+                  </p>
+
+                  <NumericKeypad
+                    v-if="kiosk.modoBusqueda === 'dni'"
+                    :puede-buscar="kiosk.validacion.valido && !kiosk.buscando"
+                    @digito="kiosk.agregarDigito"
+                    @borrar="kiosk.borrarDigito"
+                    @limpiar="kiosk.limpiarTexto"
+                    @buscar="kiosk.buscar"
+                  />
+                  <button v-else class="btn-buscar" :disabled="!kiosk.validacion.valido || kiosk.buscando"
+                          @click="kiosk.buscar()">Buscar</button>
+              </template>
+
+                <template v-else>
+                  <p class="ayuda">Elegí el sector. Se listan las personas con {{ kiosk.comida }} pendiente.</p>
+                  <div class="sectores">
+                    <button v-for="s in kiosk.sectores" :key="s.id" class="btn-modo"
+                            :class="{ activo: kiosk.sectorId === s.id }" @click="kiosk.buscarPorSector(s.id)">
+                      {{ s.nombre }}
+                    </button>
+                  </div>
+                  <button v-if="kiosk.resultados.length" class="btn-buscar" @click="kiosk.seleccionarTodos()">
+                    Seleccionar todos ({{ kiosk.resultados.length }})
+                  </button>
+                </template>
+
+              <p v-if="kiosk.buscando">Buscando…</p>
+              <p v-else-if="kiosk.busquedaHecha && !kiosk.resultados.length">
+                No se encontraron personas con comidas autorizadas hoy.
+              </p>
+
+                <PersonCard
+                  v-for="item in kiosk.resultados"
+                  :key="item.persona.id"
+                  :item="item"
+                  :comida="kiosk.comida"
+                  :seleccionada="kiosk.estaSeleccionada(item.persona.id)"
+                  @agregar="kiosk.agregarPersona"
+                />
+        </section>
+
+            <div class="columna-derecha">  
+                <DeliveryPanel :conectado="conectado" />
+                <RecentDeliveries :entregas="kiosk.entregasRecientes" />
+            </div>
+          </div>
+    </template>
+      <DaySummary v-else :resumen="kiosk.resumenDia" />   
+    </main>
   </div> 
 </template> 
 
