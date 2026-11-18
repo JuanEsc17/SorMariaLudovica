@@ -98,13 +98,13 @@ class EntregaService:
             nombres = EntregaService._nombres(personas, sin_autorizacion)
             return (None,
                     f"Sin autorización vigente para {tipo_comida.value} "
-                    f"del {hoy.isoformat()}: {nombres}.",
+                    f"del {hoy.strftime("%d/%m/%Y")}: {nombres}.",
                     400)
 
         ya_entregadas = [pid for pid in personas_ids if pid not in pendientes]
         if ya_entregadas:
             nombres = EntregaService._nombres(personas, ya_entregadas)
-            return None, f"Ya retiraron {tipo_comida.value} del {hoy.isoformat()}: {nombres}.", 409
+            return None, f"Ya retiraron {tipo_comida.value} del {hoy.strftime("%d/%m/%Y")}: {nombres}.", 409
 
         # 4. Guardar todo en una única transacción
         entrega = Entrega(usuario_entrega_id=usuario_id, personal_retiro_id=responsable_id)
