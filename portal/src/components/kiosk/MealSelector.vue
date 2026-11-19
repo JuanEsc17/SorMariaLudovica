@@ -46,4 +46,8 @@ const COMIDAS = [
   cursor: pointer;
 }
 .btn-comida.activa { background: #2f6f68; color: #fff; }
+@media (max-width: 767px) {   /* móvil: 2 x 2, sin scroll horizontal */
+  .selector { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .btn-comida { min-width: 0; }
+}
 </style>

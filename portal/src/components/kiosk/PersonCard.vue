@@ -110,4 +110,10 @@ const motivo = computed(() => {
 }
 .btn-agregar:disabled { background: #b9c9c7; cursor: not-allowed; }
 .motivo { margin: 0.5rem 0 0; color: #9b2c22; font-weight: 600; }
+@media (max-width: 767px) {
+  .tarjeta { padding: 0.75rem; }
+  .comidas { grid-template-columns: 1fr 1fr; }
+  .nombre { font-size: 1.3rem; overflow-wrap: anywhere; }
+  .avatar { flex-shrink: 0; }
+}
 </style>
