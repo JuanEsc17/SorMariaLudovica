@@ -57,15 +57,27 @@ const mananaDate = new Date(hoyDate)
 mananaDate.setDate(hoyDate.getDate() + 1)
 const manana = aFechaISO(mananaDate)
 
-// Pasado mañana
-const pasadoMananaDate = new Date(hoyDate)
-pasadoMananaDate.setDate(hoyDate.getDate() + 2)
-const pasadoManana = aFechaISO(pasadoMananaDate)
+/**
+ * Calcula la fecha mínima válida en base a la hora actual y al horario de corte.
+ */
+function calcularFechaMinimaHabilitada() {
+  const ahora = new Date()
+  const [corteH, corteM] = (configStore.horarioCorte || '18:00').split(':').map(Number)
+  const limiteHoy = new Date(ahora)
+  limiteHoy.setHours(corteH, corteM, 0, 0)
 
+  // Si ya venció el corte de hoy, la fecha mínima para ordenar es pasado mañana
+  const dias = ahora >= limiteHoy ? 2 : 1
+  const minDate = new Date(ahora)
+  minDate.setDate(minDate.getDate() + dias)
+  return aFechaISO(minDate)
+}
+
+const fechaInicial = calcularFechaMinimaHabilitada()
 const modoRango = ref(false) // false = día único, true = rango
-const fechaUnica = ref(manana)
-const fechaDesde = ref(manana)
-const fechaHasta = ref(pasadoManana)
+const fechaUnica = ref(fechaInicial)
+const fechaDesde = ref(fechaInicial)
+const fechaHasta = ref(diaSiguienteDe(fechaInicial))
 
 // Buscador de residentes en la tabla
 const terminoBusqueda = ref('')
@@ -91,22 +103,6 @@ function fechaSuperoCorte(isoDateStr) {
   limiteCorte.setHours(corteH, corteM, 0, 0)
 
   return new Date() > limiteCorte
-}
-
-/**
- * Calcula la fecha mínima válida en base a la hora actual y al horario de corte.
- */
-function calcularFechaMinimaHabilitada() {
-  const ahora = new Date()
-  const [corteH, corteM] = (configStore.horarioCorte || '18:00').split(':').map(Number)
-  const limiteHoy = new Date(ahora)
-  limiteHoy.setHours(corteH, corteM, 0, 0)
-
-  // Si ya venció el corte de hoy, la fecha mínima para ordenar es pasado mañana
-  const dias = ahora >= limiteHoy ? 2 : 1
-  const minDate = new Date(ahora)
-  minDate.setDate(minDate.getDate() + dias)
-  return aFechaISO(minDate)
 }
 
 const fechaMinimaPermitida = computed(() => calcularFechaMinimaHabilitada())
@@ -201,11 +197,6 @@ function getMenuBadgeClass(menu) {
 // ==========================================
 // ATAJOS RÁPIDOS DE FECHA
 // ==========================================
-function setFechaHoy() {
-  modoRango.value = false
-  fechaUnica.value = hoy
-}
-
 function setFechaManana() {
   modoRango.value = false
   fechaUnica.value = manana
@@ -591,7 +582,6 @@ onMounted(async () => {
           <div class="shortcuts-box">
             <label>Atajos Rápidos:</label>
             <div class="shortcuts-buttons">
-              <button type="button" class="btn-chip" @click="setFechaHoy">Hoy</button>
               <button type="button" class="btn-chip" @click="setFechaManana">Mañana</button>
               <button type="button" class="btn-chip" @click="setEstaSemana">Esta semana</button>
               <button type="button" class="btn-chip" @click="setProximaSemana">Próx. semana</button>

@@ -292,12 +292,23 @@ export const useAuthorizationsStore = defineStore('authorizations', () => {
         fecha_modificacion: pedidoSeleccionado.value.fecha_modificacion,
       }
 
+      const eraAutorizado = pedidoSeleccionado.value.estado === 'autorizado'
+      const idPedido = pedidoSeleccionado.value.id
+      const cantAut = detallesPayload.filter((d) => d.autorizado).length
+      const cantNoAut = detallesPayload.length - cantAut
+
       const res = await apiClient.put(
-        `/authorizations/${pedidoSeleccionado.value.id}`,
+        `/authorizations/${idPedido}`,
         payload
       )
 
-      exitoMsg.value = `Pedido #${pedidoSeleccionado.value.id} autorizado exitosamente.`
+      if (cantAut === 0) {
+        exitoMsg.value = `Pedido #${idPedido} actualizado: todas las solicitudes (${cantNoAut}) quedaron marcadas como no autorizadas.`
+      } else if (eraAutorizado) {
+        exitoMsg.value = `Autorización del pedido #${idPedido} corregida exitosamente (${cantAut} autorizadas, ${cantNoAut} no autorizadas).`
+      } else {
+        exitoMsg.value = `Pedido #${idPedido} autorizado exitosamente (${cantAut} autorizadas, ${cantNoAut} no autorizadas).`
+      }
       pedidoSeleccionado.value = null
 
       // Recargar pedidos y fechas del calendario manteniendo el mensaje de éxito

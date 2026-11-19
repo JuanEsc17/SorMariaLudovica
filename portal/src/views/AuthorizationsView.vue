@@ -753,6 +753,17 @@ onMounted(async () => {
                 <p>Motivo: {{ pedidoSeleccionado.motivo_rechazo || 'Sin motivo registrado.' }}</p>
               </div>
             </div>
+            <div
+              v-else-if="pedidoSeleccionado.estado === 'autorizado' && getSectorNombre(pedidoSeleccionado).toLowerCase() === 'residentes'"
+              class="alert-banner alert-info-residentes"
+              style="margin-bottom: 1rem;"
+            >
+              <span class="alert-icon">🩺</span>
+              <div class="alert-body">
+                <strong>Pedido de Almuerzos de Residentes (Preautorizado)</strong>
+                <p>Este pedido se generó automáticamente autorizado. Podés desautorizar o rehabilitar comensales individuales mientras no se hayan entregado sus comidas.</p>
+              </div>
+            </div>
 
             <!-- KPIS DE AUTORIZACIÓN -->
             <div class="auth-kpis-bar">
@@ -934,7 +945,7 @@ onMounted(async () => {
             @click="confirmarGuardarAutorizacion"
           >
             <span v-if="guardando" class="spinner-sm"></span>
-            <span v-else>Guardar Autorización</span>
+            <span v-else>{{ pedidoSeleccionado?.estado === 'autorizado' ? 'Guardar Cambios' : 'Guardar Autorización' }}</span>
           </button>
         </div>
       </div>
@@ -1097,6 +1108,12 @@ onMounted(async () => {
   background-color: #fef2f2;
   border-left: 4px solid #ef4444;
   color: #991b1b;
+}
+
+.alert-info-residentes {
+  background-color: #f0f9ff;
+  border-left: 4px solid #0284c7;
+  color: #0c4a6e;
 }
 
 .alert-icon {
