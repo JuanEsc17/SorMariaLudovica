@@ -46,8 +46,20 @@ const COMIDAS = [
   cursor: pointer;
 }
 .btn-comida.activa { background: #2f6f68; color: #fff; }
-@media (max-width: 767px) {   /* móvil: 2 x 2, sin scroll horizontal */
-  .selector { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .btn-comida { min-width: 0; }
+@media (max-width: 767px) {   /* móvil: 2 x 2, cada comida es un botón con borde */
+  .selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    background: transparent;   /* saca la caja blanca de afuera */
+    border: none;
+    padding: 0;
+  }
+  .btn-comida {
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #ccc;
+  }
+  .btn-comida.activa { border-color: #2f6f68; }
 }
 </style>
