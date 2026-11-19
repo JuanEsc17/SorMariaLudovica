@@ -5,9 +5,12 @@ from src.core.services.auth_service import AuthService
 from src.core.database import db
 from src.core.models.Usuario import Usuario
 
+from datetime import datetime, timezone
+
 bp = Blueprint("api_auth", __name__)
 
-TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60
+TOKEN_MAX_AGE_SECONDS = 2 * 60 * 60            # resto de los roles
+TOKEN_MAX_AGE_COMEDOR_SECONDS = 12 * 60 * 60   # Sector Comedor: un turno (12 h)
 
 ROLES_OPERATIVOS = {
     "Jefe de Servicio",
@@ -21,23 +24,48 @@ def generar_token_acceso(usuario_id: int) -> str:
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     return serializer.dumps({"user_id": usuario_id}, salt="api-auth-token")
 
+def _duracion_token(usuario) -> int:
+    """Devuelve cuántos segundos dura el token según el rol del usuario.
+
+    El Sector Comedor mantiene la sesión durante todo el turno (12 h) para no
+    pedir login en cada operación; el resto de los roles, 2 h.
+    """
+    if usuario.rol is not None and usuario.rol.nombre == "Sector Comedor":
+        return TOKEN_MAX_AGE_COMEDOR_SECONDS
+    return TOKEN_MAX_AGE_SECONDS
+
 
 def obtener_usuario_desde_peticion():
     """
-    Obtiene el usuario autenticado mediante un token Bearer.
-    1. Intenta leer el token del header 'Authorization: Bearer <token>'
+    Obtiene el usuario autenticado a partir del token Bearer en la cabecera 
+    Authorization de la petición.
+    Devuelve None si no hay token, el token es inválido o el usuario no existe.
     """
     auth_header = request.headers.get("Authorization", "")
     scheme, separator, token = auth_header.partition(" ")
     if scheme.lower() != "bearer" or not separator or not token:
         return None
-
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
-        data = serializer.loads(token, salt="api-auth-token", max_age=TOKEN_MAX_AGE_SECONDS)
-        return db.session.get(Usuario, data.get("user_id"))
+        # Se valida con el máximo (12 h) y se recupera cuándo se emitió el token.
+        data, emitido = serializer.loads(
+            token, salt="api-auth-token",
+            max_age=TOKEN_MAX_AGE_COMEDOR_SECONDS,
+            return_timestamp=True,
+        )
     except (BadSignature, SignatureExpired):
         return None
+
+    usuario = db.session.get(Usuario, data.get("user_id"))
+    if not usuario:
+        return None
+
+    # emitido viene en UTC: se compara contra la hora actual en UTC.
+    edad = (datetime.now(timezone.utc) - emitido).total_seconds()
+    if edad > _duracion_token(usuario):
+        current_app.logger.warning("Token vencido para el usuario %s.", usuario.id)
+        return None
+    return usuario
 
 
 @bp.route("/login", methods=["POST"])
@@ -136,3 +164,4 @@ def api_login_google():
             "sector_id": user.sector_id
         }
     }), 200
+
