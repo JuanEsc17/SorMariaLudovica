@@ -36,6 +36,7 @@ export const useAuthorizationsStore = defineStore('authorizations', () => {
   const cargandoDetalle = ref(false)
   const guardando = ref(false)
   const rechazando = ref(false)
+  const exportandoCsv = ref(false)
 
   // Mensajes de feedback
   const errorMsg = ref('')
@@ -361,6 +362,72 @@ export const useAuthorizationsStore = defineStore('authorizations', () => {
     }
   }
 
+  function descargarBlobCSV(blob, nombreArchivo) {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = nombreArchivo
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  /**
+   * Exporta a CSV el detalle nominado de personas autorizadas para el período y filtros activos.
+   */
+  async function exportarPersonasCSV() {
+    exportandoCsv.value = true
+    limpiarMensajes()
+    try {
+      const rango = rangoActual.value
+      const params = new URLSearchParams({
+        fecha_desde: rango.desde,
+        fecha_hasta: rango.hasta,
+        formato: 'csv',
+      })
+      if (filtros.value.sector_id) params.append('sector_id', filtros.value.sector_id)
+      if (filtros.value.tipo_comida) params.append('tipo_comida', filtros.value.tipo_comida)
+
+      const blob = await apiClient.get(`/authorized-meals?${params.toString()}`)
+      descargarBlobCSV(blob, `comidas_autorizadas_${rango.desde}_${rango.hasta}.csv`)
+      exitoMsg.value = 'Listado de personas autorizadas exportado a CSV.'
+    } catch (err) {
+      errorMsg.value = err.message || 'No se pudo exportar el listado de personas autorizadas.'
+    } finally {
+      exportandoCsv.value = false
+    }
+  }
+
+  /**
+   * Exporta a CSV los totales pedidos vs. autorizados por sector respetando los filtros activos.
+   */
+  async function exportarTotalesCSV() {
+    exportandoCsv.value = true
+    limpiarMensajes()
+    try {
+      const rango = rangoActual.value
+      const params = new URLSearchParams({
+        fecha_desde: rango.desde,
+        fecha_hasta: rango.hasta,
+        agrupar_por: 'sector',
+        formato: 'csv',
+      })
+      if (filtros.value.sector_id) params.append('sector_id', filtros.value.sector_id)
+      if (filtros.value.tipo_comida) params.append('tipo_comida', filtros.value.tipo_comida)
+      if (filtros.value.tipo_menu_id) params.append('tipo_menu_id', filtros.value.tipo_menu_id)
+      if (filtros.value.estado) params.append('estado', filtros.value.estado)
+
+      const blob = await apiClient.get(`/summaries/authorizations?${params.toString()}`)
+      descargarBlobCSV(blob, `resumen_autorizaciones_${rango.desde}_${rango.hasta}.csv`)
+      exitoMsg.value = 'Resumen de totales exportado a CSV.'
+    } catch (err) {
+      errorMsg.value = err.message || 'No se pudo exportar el resumen de totales.'
+    } finally {
+      exportandoCsv.value = false
+    }
+  }
+
   /**
    * Recarga las fechas del mes correspondiente a la fecha actual seleccionada.
    */
@@ -395,6 +462,7 @@ export const useAuthorizationsStore = defineStore('authorizations', () => {
     cargandoDetalle,
     guardando,
     rechazando,
+    exportandoCsv,
     errorMsg,
     exitoMsg,
     vistaModo,
@@ -419,6 +487,8 @@ export const useAuthorizationsStore = defineStore('authorizations', () => {
     toggleDecision,
     guardarAutorizacion,
     rechazarPedido,
+    exportarPersonasCSV,
+    exportarTotalesCSV,
     recargarCalendarioMes,
   }
 })
