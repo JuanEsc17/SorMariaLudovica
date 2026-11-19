@@ -1,7 +1,20 @@
 <script setup>
+/**
+ * @file DeletePersonnelModal.vue
+ * @description Modal de confirmación para dar de baja a una persona de tipo Personal Fijo del sector.
+ * Comunica la regla de negocio: si la persona tiene historial de pedidos, pasa a estado Inactivo;
+ * si no posee registros históricos asociados, se elimina definitivamente de la base de datos (`DELETE /api/personnel/:id`).
+ */
+
 import { ref, watch } from 'vue'
 import { apiClient } from '@/services/apiClient'
 
+/**
+ * Propiedades del componente.
+ * @property {boolean} show - Controla la visibilidad del modal.
+ * @property {Object|null} person - Empleado que se desea dar de baja.
+ * @property {string} sectorName - Nombre del sector al que pertenece.
+ */
 const props = defineProps({
   show: {
     type: Boolean,
@@ -17,6 +30,11 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cerrar el modal.
+ * @fires deleted - Notifica que la persona fue dada de baja con éxito junto al mensaje de la API.
+ */
 const emit = defineEmits(['close', 'deleted'])
 
 const deleting = ref(false)
@@ -31,12 +49,21 @@ watch(
   }
 )
 
+/**
+ * Cierra el modal si no hay una operación de baja en curso.
+ */
 function closeModal() {
   if (deleting.value) return
   errorMsg.value = null
   emit('close')
 }
 
+/**
+ * Envía la petición de eliminación a la API (`DELETE /api/personnel/:id`) y emite el resultado.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function handleConfirmDelete() {
   if (!props.person) return
   deleting.value = true

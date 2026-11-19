@@ -1,4 +1,25 @@
 <script setup>
+/**
+ * @file OrderSuccessModal.vue
+ * @description Modal de confirmación y resumen de éxito tras registrar o actualizar un pedido nominado de comidas.
+ * Presenta el sector solicitante, la modalidad, el rango de fechas de cobertura, los IDs de pedidos generados,
+ * el desglose de viandas regulares vs. excepciones y el aviso de autorización pendiente por Alimentación.
+ */
+
+/**
+ * Propiedades del componente.
+ * @property {boolean} show - Controla la visibilidad del modal de éxito.
+ * @property {string} sectorName - Nombre del sector al que pertenece el pedido.
+ * @property {Object|null} successData - Objeto con estadísticas y datos de los pedidos creados/actualizados.
+ * @property {boolean} [successData.isEdit] - Indica si se trató de una edición o una nueva carga.
+ * @property {Array<Object>} [successData.pedidos] - Lista de pedidos devueltos por la API.
+ * @property {string} [successData.periodicidad] - Modalidad del pedido ('diaria', 'semanal', 'mensual').
+ * @property {string} [successData.fechaDesde] - Fecha inicial de cobertura.
+ * @property {string} [successData.fechaHasta] - Fecha final de cobertura.
+ * @property {number} [successData.cantidadDias] - Cantidad de días cubiertos.
+ * @property {number} [successData.regulares] - Cantidad de viandas dentro de cupo.
+ * @property {number} [successData.excepciones] - Cantidad de viandas que excedieron cupo.
+ */
 defineProps({
   show: {
     type: Boolean,
@@ -14,6 +35,11 @@ defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cerrar el modal de éxito.
+ * @fires start-new - Solicita cerrar el modal y limpiar el formulario para iniciar un nuevo pedido.
+ */
 const emit = defineEmits(['close', 'start-new'])
 </script>
 

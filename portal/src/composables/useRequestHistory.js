@@ -1,9 +1,23 @@
+/**
+ * @file useRequestHistory.js
+ * @module composables/useRequestHistory
+ * @description Composable para la gestión de la vista "Mis Pedidos" (historial de pedidos del sector).
+ * Provee consulta paginada, filtros combinados (fechas, estado, tipo de comida, tipo de menú),
+ * visualización detallada de viandas solicitadas/autorizadas y baja física o lógica de pedidos vigentes.
+ */
+
 import { ref, reactive, computed } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { calculateMinDate } from '@/utils/dateAndText'
 
+/**
+ * Composable para administrar el historial, consulta y ciclo de vida de pedidos del sector.
+ *
+ * @function useRequestHistory
+ * @returns {Object} Estados reactivos, filtros, paginación y métodos operativos del historial de pedidos.
+ */
 export function useRequestHistory() {
     const authStore = useAuthStore()
     const configStore = useConfigStore()
@@ -48,9 +62,12 @@ export function useRequestHistory() {
     const feedbackMessage = ref(null)
 
     /**
-     * Determina si un pedido todavía puede modificarse o eliminarse:
-     * - Debe estar en estado 'confirmado'
-     * - Su fecha_desde no debe haber superado el horario de corte (>= minEditableDate)
+     * Determina si un pedido del sector todavía puede modificarse o eliminarse:
+     * - Debe encontrarse en estado 'confirmado' (pendiente de revisión por Alimentación).
+     * - Su `fecha_desde` no debe haber superado el horario de corte del sistema (`>= minEditableDate`).
+     *
+     * @param {Object} order - Objeto pedido con propiedades `estado` y `fecha_desde`.
+     * @returns {boolean} True si el pedido es editable y eliminable; false en caso contrario.
      */
     function canModifyOrDelete(order) {
         if (!order || order.estado !== 'confirmado') return false
@@ -59,7 +76,14 @@ export function useRequestHistory() {
     }
 
     /**
-     * Inicializa datos de usuario, configuración de corte y catálogo de menús.
+     * Inicializa los datos de la vista de historial:
+     * - Asegura los datos del usuario autenticado y su sector.
+     * - Obtiene la configuración global para calcular el horario de corte y fecha mínima editable.
+     * - Carga el catálogo de menús para el filtro de tipo de menú.
+     * - Dispara la primera página del listado de pedidos.
+     *
+     * @async
+     * @returns {Promise<void>}
      */
     async function initHistory() {
         loading.value = true
@@ -90,7 +114,12 @@ export function useRequestHistory() {
     }
 
     /**
-     * Consulta paginada a GET /api/requests con los filtros activos.
+     * Consulta paginada a `GET /api/requests` enviando los filtros activos de búsqueda.
+     * Actualiza la lista reactiva de pedidos y los metadatos de paginación del servidor.
+     *
+     * @async
+     * @param {number} [targetPage=pagination.page] - Número de página solicitada.
+     * @returns {Promise<void>}
      */
     async function fetchRequests(targetPage = pagination.page) {
         loading.value = true
@@ -123,10 +152,16 @@ export function useRequestHistory() {
         }
     }
 
+    /**
+     * Aplica los filtros seleccionados reseteando la navegación a la página 1.
+     */
     function applyFilters() {
         fetchRequests(1)
     }
 
+    /**
+     * Limpia todos los filtros de búsqueda y recarga el listado desde la página 1.
+     */
     function resetFilters() {
         filters.fecha_desde = ''
         filters.fecha_hasta = ''
@@ -136,13 +171,23 @@ export function useRequestHistory() {
         fetchRequests(1)
     }
 
+    /**
+     * Cambia a una página específica dentro de los límites válidos de paginación.
+     *
+     * @param {number} newPage - Número de página de destino.
+     */
     function changePage(newPage) {
         if (newPage < 1 || newPage > pagination.pages || newPage === pagination.page) return
         fetchRequests(newPage)
     }
 
     /**
-     * Obtiene el detalle completo de un pedido (GET /api/requests/<id>).
+     * Obtiene el detalle completo discriminado de un pedido (`GET /api/requests/:id`)
+     * incluyendo comensales nominados, tipo de menú y condición Regular/Excepción.
+     *
+     * @async
+     * @param {number|string} requestId - Identificador del pedido a inspeccionar.
+     * @returns {Promise<void>}
      */
     async function openOrderDetail(requestId) {
         loadingDetail.value = true
@@ -162,25 +207,40 @@ export function useRequestHistory() {
         }
     }
 
+    /**
+     * Cierra el modal de detalle de pedido y reinicia sus estados de error.
+     */
     function closeOrderDetail() {
         selectedOrder.value = null
         detailError.value = null
     }
 
     /**
-     * Abre y ejecuta la eliminación de un pedido (DELETE /api/requests/<id>).
+     * Abre el modal de confirmación de eliminación para el pedido especificado.
+     *
+     * @param {Object} order - Pedido que se desea eliminar.
      */
     function promptDeleteOrder(order) {
         deleteError.value = null
         orderToDelete.value = order
     }
 
+    /**
+     * Cierra el modal de confirmación de baja si no hay una operación en curso.
+     */
     function closeDeleteModal() {
         if (isDeleting.value) return
         orderToDelete.value = null
         deleteError.value = null
     }
 
+    /**
+     * Ejecuta la eliminación física del pedido (`DELETE /api/requests/:id`) en el servidor.
+     * Muestra feedback al usuario y refresca el listado paginado en la posición adecuada.
+     *
+     * @async
+     * @returns {Promise<void>}
+     */
     async function confirmDeleteOrder() {
         if (!orderToDelete.value) return
         const targetId = orderToDelete.value.id
@@ -211,7 +271,7 @@ export function useRequestHistory() {
     }
 
     return {
-        // Estados
+        // Estados reactivos
         loading,
         loadingError,
         items,

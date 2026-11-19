@@ -1,4 +1,17 @@
 <script setup>
+/**
+ * @file DeleteRequestModal.vue
+ * @description Modal de confirmación para eliminar de forma permanente un pedido de comidas (`DELETE /api/requests/:id`).
+ * Solo habilitado para pedidos en estado 'confirmado' que no hayan superado el horario de corte.
+ */
+
+/**
+ * Propiedades del componente.
+ * @property {boolean} [show=false] - Controla la visibilidad del modal.
+ * @property {Object|null} [order=null] - Pedido que se solicita anular.
+ * @property {boolean} [isDeleting=false] - Indica si la petición de eliminación está en proceso.
+ * @property {string|null} [errorMessage=null] - Mensaje de error devuelto por la API si falla la operación.
+ */
 defineProps({
   show: {
     type: Boolean,
@@ -18,6 +31,11 @@ defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cancelar y cerrar el modal.
+ * @fires confirm - Confirma la baja del pedido para proceder con la llamada a la API.
+ */
 const emit = defineEmits(['close', 'confirm'])
 </script>
 

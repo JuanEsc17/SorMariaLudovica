@@ -1,8 +1,22 @@
 <script setup>
+/**
+ * @file EditPersonnelModal.vue
+ * @description Modal para la edición de fichas de personal fijo perteneciente al sector del Jefe de Servicio.
+ * Permite modificar nombre, apellido, DNI y tipo de menú predeterminado (`PUT /api/personnel/:id`).
+ */
+
 import { ref, watch } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
 
+/**
+ * Propiedades del componente.
+ * @property {boolean} show - Controla la visibilidad del modal.
+ * @property {Object|null} person - Comensal seleccionado para modificar.
+ * @property {string} sectorName - Nombre del sector asignado.
+ * @property {Array<Object>} [menuTypes=[]] - Catálogo de tipos de menú disponibles.
+ * @property {Array<Object>} [personnelTypes=[]] - Catálogo de tipos de personal disponibles.
+ */
 const props = defineProps({
   show: {
     type: Boolean,
@@ -26,6 +40,13 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cerrar el modal sin guardar cambios.
+ * @fires updated - Notifica que los datos del comensal fueron modificados con éxito.
+ * @fires update:menuTypes - Emite la actualización del catálogo de menús.
+ * @fires update:personnelTypes - Emite la actualización del catálogo de tipos de personal.
+ */
 const emit = defineEmits(['close', 'updated', 'update:menuTypes', 'update:personnelTypes'])
 
 const authStore = useAuthStore()
@@ -92,12 +113,21 @@ watch(
   { immediate: true }
 )
 
+/**
+ * Cierra el modal descartando modificaciones si no hay un guardado en curso.
+ */
 function closeModal() {
   if (saving.value) return
   errorMsg.value = null
   emit('close')
 }
 
+/**
+ * Valida los campos del formulario y envía la actualización a la API (`PUT /api/personnel/:id`).
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function handleSave() {
   if (!props.person) return
   errorMsg.value = null

@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * @file RequestHistoryView.vue
+ * @description Vista "Mis Pedidos" para el rol Jefe de Servicio.
+ * Presenta el listado paginado de pedidos del sector con filtros combinados por fechas, estado,
+ * tipo de comida y menú. Permite consultar el detalle discriminado de viandas, navegar a la edición
+ * de pedidos vigentes y dar de baja pedidos que no hayan superado el horario de corte.
+ */
+
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequestHistory } from '@/composables/useRequestHistory'
@@ -36,6 +44,10 @@ const {
   confirmDeleteOrder,
 } = useRequestHistory()
 
+/**
+ * Metadatos de presentación visual para cada estado posible de un pedido.
+ * @type {Record<string, { label: string, cls: string }>}
+ */
 const STATUS_LABELS = {
   confirmado: { label: 'Confirmado', cls: 'badge-confirmed' },
   autorizado: { label: 'Autorizado', cls: 'badge-authorized' },
@@ -43,6 +55,10 @@ const STATUS_LABELS = {
   rechazado: { label: 'Rechazado', cls: 'badge-rejected' },
 }
 
+/**
+ * Mapeo de nombres legibles para los tipos de comida.
+ * @type {Record<string, string>}
+ */
 const MEAL_SHORT = {
   desayuno: 'Desayuno',
   almuerzo: 'Almuerzo',
@@ -50,15 +66,29 @@ const MEAL_SHORT = {
   cena: 'Cena',
 }
 
+/**
+ * Obtiene la configuración de texto y clase CSS de la insignia según el estado del pedido.
+ *
+ * @param {string} estado - Clave de estado ('confirmado', 'autorizado', 'rechazado', etc.).
+ * @returns {{ label: string, cls: string }} Configuración de la insignia visual.
+ */
 function getStatusBadge(estado) {
   return STATUS_LABELS[estado] || { label: estado, cls: 'badge-confirmed' }
 }
 
+/**
+ * Redirige a la pantalla de carga en Modo Edición para el pedido indicado (`/pedidos?edit=:id`).
+ *
+ * @param {number|string} orderId - Identificador del pedido a editar.
+ */
 function goToEditOrder(orderId) {
   closeOrderDetail()
   router.push({ path: '/pedidos', query: { edit: orderId } })
 }
 
+/**
+ * Redirige a la pantalla de confección de un nuevo pedido (`/pedidos`).
+ */
 function goToCreateOrder() {
   router.push('/pedidos')
 }

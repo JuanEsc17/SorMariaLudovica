@@ -1,6 +1,22 @@
 <script setup>
+/**
+ * @file RequestDetailModal.vue
+ * @description Modal de detalle completo y nominativo de un pedido de comidas (`GET /api/requests/:id`).
+ * Presenta metadatos del pedido, resumen cuantitativo por comida, desglose regular vs. excepción,
+ * nómina de personas con sus tipos de menú y viandas solicitadas, y si ya fue revisado por Alimentación,
+ * el estado de autorización o motivo de rechazo correspondiente.
+ */
+
 import { computed } from 'vue'
 
+/**
+ * Propiedades del componente.
+ * @property {boolean} [show=false] - Controla la visibilidad del modal.
+ * @property {Object|null} [order=null] - Detalle completo del pedido obtenido de la API.
+ * @property {boolean} [loading=false] - Indica si la petición de detalle está en curso.
+ * @property {string|null} [errorMessage=null] - Mensaje de error si falla la consulta del pedido.
+ * @property {boolean} [canEdit=false] - Indica si el pedido todavía puede ser editado por corte y estado.
+ */
 const props = defineProps({
   show: {
     type: Boolean,
@@ -24,8 +40,17 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cerrar el modal de detalle.
+ * @fires edit - Solicita abrir la pantalla de edición para el pedido actual.
+ */
 const emit = defineEmits(['close', 'edit'])
 
+/**
+ * Mapeo de nombres legibles para los tipos de comida.
+ * @type {Record<string, string>}
+ */
 const MEAL_LABELS = {
   desayuno: 'Desayuno',
   almuerzo: 'Almuerzo',
@@ -33,6 +58,10 @@ const MEAL_LABELS = {
   cena: 'Cena',
 }
 
+/**
+ * Configuración visual y etiquetas legibles por estado del pedido.
+ * @type {Record<string, { label: string, badgeClass: string }>}
+ */
 const STATUS_META = {
   confirmado: { label: 'Confirmado (Pendiente de revisión)', badgeClass: 'badge-confirmed' },
   autorizado: { label: 'Autorizado', badgeClass: 'badge-authorized' },
@@ -40,18 +69,39 @@ const STATUS_META = {
   rechazado: { label: 'Rechazado', badgeClass: 'badge-rejected' },
 }
 
+/**
+ * Indica si el pedido ya fue auditado por el Servicio de Alimentación (autorizado, parcial o rechazado).
+ */
 const isReviewed = computed(() => {
   return props.order?.estado && props.order.estado !== 'confirmado'
 })
 
+/**
+ * Retorna la etiqueta legible en español para un tipo de comida.
+ *
+ * @param {string} meal - Clave de comida ('desayuno', 'almuerzo', etc.).
+ * @returns {string} Nombre capitalizado de la comida.
+ */
 function formatMeal(meal) {
   return MEAL_LABELS[(meal || '').toLowerCase()] || meal
 }
 
+/**
+ * Obtiene la configuración de texto y clase CSS según el estado del pedido.
+ *
+ * @param {string} estado - Clave de estado.
+ * @returns {{ label: string, badgeClass: string }}
+ */
 function getStatusInfo(estado) {
   return STATUS_META[estado] || { label: estado || 'Desconocido', badgeClass: 'badge-confirmed' }
 }
 
+/**
+ * Formatea el estado de autorización de una vianda nominada.
+ *
+ * @param {('autorizada'|'no_autorizada'|string)} state - Estado de autorización devuelto por la API.
+ * @returns {{ text: string, cls: string }} Texto legible y clase CSS asociada.
+ */
 function formatAuthState(state) {
   if (state === 'autorizada') return { text: 'Autorizada', cls: 'auth-ok' }
   if (state === 'no_autorizada') return { text: 'No autorizada', cls: 'auth-no' }

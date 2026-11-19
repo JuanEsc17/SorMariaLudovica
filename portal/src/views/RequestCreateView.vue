@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * @file RequestCreateView.vue
+ * @description Vista principal de "Carga de Pedido de Comidas" y "Modo Edición" para el rol Jefe de Servicio.
+ * Permite confeccionar solicitudes nominadas de viandas (diaria, semanal o mensual), excluir días
+ * puntuales, visualizar cupos y excepciones en tiempo real, incorporar residentes o nuevo personal fijo,
+ * y editar pedidos confirmados antes de su horario de corte.
+ */
+
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRequestOrder } from '@/composables/useRequestOrder'
@@ -60,14 +68,27 @@ const {
   submitRequest,
 } = useRequestOrder()
 
-// Control visual de modales de personal
+// --- ESTADOS DE CONTROL VISUAL DE MODALES DE PERSONAL ---
+/** @type {import('vue').Ref<boolean>} Controla la visibilidad del modal para incorporar residentes o personal fijo */
 const showPersonnelModal = ref(false)
+/** @type {import('vue').Ref<Object|null>} Referencia a la persona seleccionada para edición de ficha */
 const personToEdit = ref(null)
+/** @type {import('vue').Ref<Object|null>} Referencia a la persona seleccionada para confirmación de baja */
 const personToDelete = ref(null)
+/** @type {import('vue').Ref<string|null>} Mensaje temporal de feedback tras operaciones de personal */
 const personnelFeedbackMsg = ref(null)
 
+/**
+ * Arreglo con los IDs de todas las personas actualmente incorporadas al pedido.
+ * Utilizado por el modal de incorporación para evitar duplicados en la lista activa.
+ */
 const existingPersonnelIds = computed(() => personnelList.value.map((p) => p.id))
 
+/**
+ * Muestra un mensaje temporal de confirmación o alerta en la barra de feedback de la tabla.
+ *
+ * @param {string} message - Texto informativo a desplegar.
+ */
 function showFeedback(message) {
   personnelFeedbackMsg.value = message
   setTimeout(() => {
@@ -75,26 +96,51 @@ function showFeedback(message) {
   }, 5000)
 }
 
+/**
+ * Maneja la actualización de datos de una persona emitida por `EditPersonnelModal`.
+ *
+ * @param {Object} updatedData - Datos modificados del comensal.
+ */
 function handlePersonUpdated(updatedData) {
   updatePersonInOrderList(updatedData)
   showFeedback(`Datos de ${updatedData.apellido}, ${updatedData.nombre} actualizados correctamente.`)
 }
 
+/**
+ * Maneja la confirmación de baja de una persona emitida por `DeletePersonnelModal`.
+ *
+ * @param {{ id: number|string, message: string }} payload - ID de la persona y mensaje de resultado de la API.
+ */
 function handlePersonDeleted({ id, message }) {
   removePersonFromOrderList(id)
   showFeedback(message)
 }
 
+/**
+ * Quita a un comensal de tipo Residente de la lista transitoria del pedido en confección.
+ *
+ * @param {number|string} personId - Identificador único del residente.
+ */
 function handleRemoveResident(personId) {
   removePersonFromOrderList(personId)
   showFeedback('Residente quitado de la lista del pedido actual.')
 }
 
+/**
+ * Carga un pedido existente para su edición y desplaza la vista hacia la parte superior.
+ *
+ * @async
+ * @param {number|string} requestId - Identificador del pedido a editar.
+ * @returns {Promise<void>}
+ */
 async function handleOpenExistingRequest(requestId) {
   await loadOrderForEdit(requestId)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+/**
+ * Cancela el modo de edición y limpia el parámetro query `?edit=...` de la URL.
+ */
 function handleCancelEdit() {
   cancelEditMode()
   if (route.query.edit) {
@@ -102,6 +148,9 @@ function handleCancelEdit() {
   }
 }
 
+/**
+ * Cierra el modal de éxito y limpia el parámetro query `?edit=...` de la URL si existiera.
+ */
 function onCloseSuccessModal() {
   handleCloseSuccessModal()
   if (route.query.edit) {
@@ -109,6 +158,9 @@ function onCloseSuccessModal() {
   }
 }
 
+/**
+ * Prepara la pantalla para cargar un nuevo pedido tras cerrar el modal de éxito.
+ */
 function onStartNewOrder() {
   handleStartNewOrder()
   if (route.query.edit) {

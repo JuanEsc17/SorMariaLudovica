@@ -1,4 +1,16 @@
 <script setup>
+/**
+ * @file QuotasSummaryGrid.vue
+ * @description Cuadrícula de tarjetas de cupos (KPIs) por tipo de comida (desayuno, almuerzo, merienda, cena).
+ * Muestra el límite máximo asignado al sector, la cantidad de viandas solicitadas en tiempo real,
+ * la barra de progreso de consumo de cupo y el indicador visual de viandas regulares vs. por excepción.
+ */
+
+/**
+ * Propiedades del componente.
+ * @property {{ desayuno: number, almuerzo: number, merienda: number, cena: number }} sectorQuotas - Cupos asignados al sector.
+ * @property {{ desayuno: number, almuerzo: number, merienda: number, cena: number }} totalsByMeal - Viandas solicitadas actualmente.
+ */
 defineProps({
   sectorQuotas: {
     type: Object,

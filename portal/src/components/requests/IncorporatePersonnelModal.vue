@@ -1,8 +1,23 @@
 <script setup>
+/**
+ * @file IncorporatePersonnelModal.vue
+ * @description Modal unificado con doble solapa para incorporar comensales al pedido:
+ * 1. "Buscar Residente": Búsqueda dinámica en tiempo real sobre el padrón del hospital para sumar residentes rotativos al pedido en curso.
+ * 2. "Nuevo Personal Fijo": Registro y alta permanente de nuevo personal asignado al sector (`POST /api/personnel`), sumándolo de inmediato a la nómina del pedido.
+ */
+
 import { ref, watch } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
 
+/**
+ * Propiedades del componente.
+ * @property {boolean} show - Controla la visibilidad del modal.
+ * @property {string} sectorName - Nombre del sector del usuario autenticado.
+ * @property {Array<number|string>} [existingIds=[]] - Lista de IDs de personas ya incorporadas para evitar duplicados.
+ * @property {Array<Object>} [menuTypes=[]] - Catálogo de tipos de menú disponibles.
+ * @property {Array<Object>} [personnelTypes=[]] - Catálogo de tipos de personal disponibles.
+ */
 const props = defineProps({
   show: {
     type: Boolean,
@@ -26,6 +41,13 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires close - Solicita cerrar el modal.
+ * @fires add-person - Notifica la incorporación de una persona al pedido (residente o nuevo personal fijo).
+ * @fires update:menuTypes - Emite la actualización del catálogo de menús si se recargó internamente.
+ * @fires update:personnelTypes - Emite la actualización del catálogo de tipos de personal si se recargó internamente.
+ */
 const emit = defineEmits([
   'close',
   'add-person',
@@ -108,6 +130,9 @@ watch(
   }
 )
 
+/**
+ * Cierra el modal y limpia los mensajes de estado y alertas temporales.
+ */
 function closeModal() {
   residentSuccessMsg.value = null
   createPersonError.value = null
@@ -116,6 +141,12 @@ function closeModal() {
 }
 
 // 1. Solapa Buscar Residente
+/**
+ * Consulta en la API (`GET /api/personnel?q=...&per_page=100`) y filtra únicamente a los comensales de tipo 'Residente'.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function searchResidents() {
   if (residentDebounceTimer) {
     clearTimeout(residentDebounceTimer)
@@ -158,6 +189,9 @@ watch(residentQuery, (newVal) => {
   }, 250)
 })
 
+/**
+ * Limpia el campo de búsqueda de residentes y refresca la lista completa.
+ */
 function clearResidentSearch() {
   if (residentDebounceTimer) {
     clearTimeout(residentDebounceTimer)
@@ -166,10 +200,21 @@ function clearResidentSearch() {
   searchResidents()
 }
 
+/**
+ * Verifica si una persona ya fue incorporada a la lista activa del pedido.
+ *
+ * @param {number|string} personId - Identificador del comensal.
+ * @returns {boolean} True si ya está en la nómina del pedido; false en caso contrario.
+ */
 function isPersonInList(personId) {
   return props.existingIds.includes(personId)
 }
 
+/**
+ * Emite la incorporación de un residente a la nómina del pedido y muestra feedback visual.
+ *
+ * @param {Object} resident - Datos del residente encontrado en la búsqueda.
+ */
 function addResidentToOrder(resident) {
   if (isPersonInList(resident.id)) return
 
@@ -189,6 +234,13 @@ function addResidentToOrder(resident) {
 }
 
 // 2. Solapa Crear Nuevo Personal Fijo
+/**
+ * Registra un nuevo empleado de planta fija en el sector (`POST /api/personnel`),
+ * lo asigna permanentemente al sector del usuario y lo incorpora de inmediato a la nómina del pedido.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function handleCreatePersonalFijo() {
   createPersonError.value = null
   createPersonSuccess.value = null

@@ -1,6 +1,26 @@
 <script setup>
+/**
+ * @file PersonnelOrderTable.vue
+ * @description Tabla principal interactiva para la asignación nominada de comidas al personal del sector y residentes.
+ * Incluye buscador dinámico con botón de limpieza, acciones masivas por columna (tipo de comida) o por fila
+ * (persona), gestión de fichas (edición y baja de personal fijo), remoción de residentes, visualización de
+ * viandas regulares vs. excepciones, y pie de página con botones de acción y manejo de errores/conflictos 409.
+ */
+
 import { ref, watch, nextTick } from 'vue'
 
+/**
+ * Propiedades del componente.
+ * @property {number} totalCount - Cantidad total de comensales en la nómina del pedido.
+ * @property {Array<Object>} filteredPersonnel - Lista de comensales visible tras aplicar el filtro de búsqueda.
+ * @property {string} searchQuery - Texto ingresado en el buscador rápido.
+ * @property {Function} getItemStatus - Función `(person, mealKey) => 'REGULAR' | 'EXCEPCIÓN' | null`.
+ * @property {boolean} [isSubmitting=false] - Indica si la petición de guardado está en curso.
+ * @property {string|null} [submitError=null] - Mensaje de error devuelto por la API al confirmar el pedido.
+ * @property {Array<{ fecha: string, request_id: number }>} [conflictingRequests=[]] - Lista de pedidos en conflicto (error 409).
+ * @property {string|null} [personnelFeedbackMsg=null] - Mensaje informativo tras agregar, editar o dar de baja a una persona.
+ * @property {boolean} [isEditMode=false] - Indica si se está editando un pedido previamente confirmado.
+ */
 const props = defineProps({
   totalCount: {
     type: Number,
@@ -40,6 +60,21 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires update:searchQuery - Emite el cambio en el término de búsqueda.
+ * @fires open-modal - Solicita abrir el modal para incorporar nuevo personal o residente.
+ * @fires toggle-col - Alterna una comida específica para toda la nómina.
+ * @fires toggle-row - Alterna todas las comidas para una persona determinada.
+ * @fires edit-person - Solicita abrir el modal de edición para una persona fija.
+ * @fires delete-person - Solicita abrir el modal de baja para una persona fija.
+ * @fires remove-resident - Solicita quitar a un residente del pedido actual.
+ * @fires reset-meals - Solicita desmarcar todas las viandas de la tabla.
+ * @fires submit - Solicita confirmar y persistir el pedido.
+ * @fires dismiss-error - Solicita ocultar el banner de error de confirmación.
+ * @fires dismiss-feedback - Solicita ocultar el banner de feedback de operaciones sobre personal.
+ * @fires open-existing-request - Solicita abrir un pedido en conflicto para su edición.
+ */
 const emit = defineEmits([
   'update:searchQuery',
   'open-modal',
@@ -55,11 +90,15 @@ const emit = defineEmits([
   'open-existing-request',
 ])
 
+/** Claves canónicas de los tipos de comida admitidos. */
 const MEALS = ['desayuno', 'almuerzo', 'merienda', 'cena']
 
+/** @type {import('vue').Ref<HTMLElement|null>} Referencia al elemento HTML del banner de feedback para auto-scroll */
 const feedbackBannerRef = ref(null)
+/** @type {import('vue').Ref<HTMLElement|null>} Referencia al elemento HTML del banner de error para auto-scroll */
 const submitErrorBannerRef = ref(null)
 
+// Auto-desplazamiento suave al mostrar mensajes de feedback sobre operaciones de personal
 watch(
   () => props.personnelFeedbackMsg,
   async (newMsg) => {
@@ -72,6 +111,7 @@ watch(
   }
 )
 
+// Auto-desplazamiento suave al producirse un error de validación o conflicto en el envío
 watch(
   () => props.submitError,
   async (newErr) => {

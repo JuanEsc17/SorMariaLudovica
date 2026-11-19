@@ -1,6 +1,27 @@
 <script setup>
+/**
+ * @file RequestParamsCard.vue
+ * @description Tarjeta de configuración de parámetros del pedido (rol Jefe de Servicio).
+ * Permite seleccionar la periodicidad (diaria, semanal, mensual), la fecha de inicio,
+ * visualizar el rango de días calculado, excluir fechas puntuales (francos, fines de semana),
+ * consultar la vista previa del consumo diario por tipo de menú y precargar la plantilla previa.
+ */
+
 import { computed } from 'vue'
 
+/**
+ * Propiedades del componente.
+ * @property {('diaria'|'semanal'|'mensual')} periodicity - Periodicidad seleccionada.
+ * @property {string} selectedDate - Fecha de inicio seleccionada ('YYYY-MM-DD').
+ * @property {string} minDate - Fecha mínima permitida calculada por el horario de corte.
+ * @property {{ fecha_desde: string, fecha_hasta: string, dias: number }} calculatedDateRange - Rango de fechas calculado.
+ * @property {Array<{ date: string, dayName: string, shortDate: string, isWeekend: boolean, excluded: boolean }>} [periodDays] - Días expandidos con estado de exclusión.
+ * @property {number} [activeDatesCount=1] - Cantidad de días activos no excluidos.
+ * @property {Array<{ meal: string, menu: string, count: number }>} [dailyMenuBreakdown] - Resumen de viandas por comida y tipo de menú.
+ * @property {boolean} [loadingPreviousTemplate=false] - Indica si se está consultando la plantilla del pedido anterior.
+ * @property {string|null} [templateFeedbackMsg=null] - Mensaje informativo del resultado de cargar la plantilla previa.
+ * @property {boolean} [isEditMode=false] - Indica si el componente se encuentra en modo edición de un pedido puntual.
+ */
 const props = defineProps({
   periodicity: {
     type: String,
@@ -44,6 +65,14 @@ const props = defineProps({
   },
 })
 
+/**
+ * Eventos emitidos por el componente.
+ * @fires update:periodicity - Emite el cambio de periodicidad.
+ * @fires update:selectedDate - Emite el cambio de fecha de inicio.
+ * @fires load-template - Solicita cargar la plantilla del último pedido confirmado.
+ * @fires toggle-day - Solicita alternar la exclusión de una fecha específica.
+ * @fires toggle-weekends - Solicita alternar la exclusión masiva de fines de semana.
+ */
 const emit = defineEmits([
   'update:periodicity',
   'update:selectedDate',
@@ -52,6 +81,10 @@ const emit = defineEmits([
   'toggle-weekends',
 ])
 
+/**
+ * Etiquetas en español para los tipos de comida.
+ * @type {Record<string, string>}
+ */
 const MEAL_LABELS = {
   desayuno: 'Desayuno',
   almuerzo: 'Almuerzo',
@@ -59,7 +92,10 @@ const MEAL_LABELS = {
   cena: 'Cena',
 }
 
+/** Indica si el período seleccionado contiene al menos un día de fin de semana (sábado o domingo). */
 const hasWeekendsInRange = computed(() => props.periodDays.some((d) => d.isWeekend))
+
+/** Indica si todos los días de fin de semana del período se encuentran actualmente excluidos. */
 const allWeekendsExcluded = computed(() => {
   const weekends = props.periodDays.filter((d) => d.isWeekend)
   return weekends.length > 0 && weekends.every((d) => d.excluded)

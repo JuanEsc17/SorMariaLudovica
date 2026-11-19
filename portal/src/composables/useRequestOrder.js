@@ -1,3 +1,11 @@
+/**
+ * @file useRequestOrder.js
+ * @module composables/useRequestOrder
+ * @description Composable central para la gestión del flujo de carga y edición de pedidos nominados
+ * de comidas (rol Jefe de Servicio). Maneja estados reactivos de cupos, nómina de comensales,
+ * cálculo de viandas regulares vs. excepciones, exclusión de días puntuales y persistencia contra la API.
+ */
+
 import { ref, computed, watch } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
@@ -10,6 +18,12 @@ import {
     normalizeText,
 } from '@/utils/dateAndText'
 
+/**
+ * Composable para orquestar la carga y edición de pedidos de comidas.
+ *
+ * @function useRequestOrder
+ * @returns {Object} Estados reactivos, propiedades computadas y métodos operativos para pedidos.
+ */
 export function useRequestOrder() {
     const authStore = useAuthStore()
     const configStore = useConfigStore()
@@ -56,6 +70,12 @@ export function useRequestOrder() {
         excludedDates.value = []
     })
 
+    /**
+     * Alterna la exclusión de una fecha específica del período semanal o mensual.
+     * No aplica durante el modo de edición de un pedido puntual.
+     *
+     * @param {string} isoDate - Fecha en formato ISO 'YYYY-MM-DD'.
+     */
     function toggleExcludedDate(isoDate) {
         if (isEditMode.value) return
         if (excludedDates.value.includes(isoDate)) {
@@ -65,6 +85,10 @@ export function useRequestOrder() {
         }
     }
 
+    /**
+     * Alterna masivamente la exclusión de todos los días de fin de semana (sábados y domingos)
+     * comprendidos dentro del período seleccionado.
+     */
     function toggleWeekendsExclusion() {
         if (isEditMode.value) return
         const weekendDates = periodDays.value.filter((d) => d.isWeekend).map((d) => d.date)
@@ -103,7 +127,14 @@ export function useRequestOrder() {
     const templateFeedbackMsg = ref(null)
 
     /**
-     * Carga inicial de datos al entrar a la pantalla.
+     * Carga inicial de datos al ingresar a la pantalla de pedidos:
+     * - Datos de sesión del usuario y sector asignado.
+     * - Configuración general y horario de corte (`calculateMinDate`).
+     * - Cupos del sector (`GET /api/quotas`), personal del sector (`GET /api/sectors/:id/personnel`),
+     *   catálogo de tipos de menú (`GET /api/menu-types/`) y tipos de personal (`GET /api/personnel-types`).
+     *
+     * @async
+     * @returns {Promise<void>}
      */
     async function loadInitialData() {
         loading.value = true
@@ -185,7 +216,14 @@ export function useRequestOrder() {
     }
 
     /**
-     * Carga un pedido existente (GET /api/requests/<id>) y activa el Modo Edición.
+     * Consulta el detalle completo de un pedido existente (`GET /api/requests/:id`) y activa el Modo Edición:
+     * - Valida que el pedido se encuentre en estado 'confirmado'.
+     * - Setea la periodicidad en 'diaria' y la fecha correspondiente al pedido.
+     * - Precarga en memoria los comensales y viandas previamente asignadas (incluyendo residentes incorporados).
+     *
+     * @async
+     * @param {number|string} requestId - Identificador numérico del pedido a editar.
+     * @returns {Promise<void>}
      */
     async function loadOrderForEdit(requestId) {
         if (!requestId) return
@@ -254,7 +292,8 @@ export function useRequestOrder() {
     }
 
     /**
-     * Sale del Modo Edición y vuelve a la vista limpia de Creación de Pedido.
+     * Sale del Modo Edición descartando cambios no guardados y resetea el formulario
+     * a su estado de nueva carga con la fecha mínima permitida y personal fijo del sector.
      */
     function cancelEditMode() {
         editingRequestId.value = null
@@ -271,6 +310,10 @@ export function useRequestOrder() {
     }
 
     // --- CÁLCULOS EN TIEMPO REAL ---
+    /**
+     * Cantidad total de viandas seleccionadas agrupadas por tipo de comida (desayuno, almuerzo, merienda, cena).
+     * @type {import('vue').ComputedRef<{ desayuno: number, almuerzo: number, merienda: number, cena: number }>}
+     */
     const totalsByMeal = computed(() => {
         const totals = { desayuno: 0, almuerzo: 0, merienda: 0, cena: 0 }
         personnelList.value.forEach((person) => {
@@ -281,7 +324,11 @@ export function useRequestOrder() {
         return totals
     })
 
-    // Resumen diario por comida y tipo de menú para vista previa antes de confirmar
+    /**
+     * Resumen diario discriminado por tipo de comida y tipo de menú (General, Celíaco, Vegetariano).
+     * Empleado para la vista previa detallada antes de confirmar el pedido.
+     * @type {import('vue').ComputedRef<Array<{ meal: string, menu: string, count: number }>>}
+     */
     const dailyMenuBreakdown = computed(() => {
         const mealsOrder = ['desayuno', 'almuerzo', 'merienda', 'cena']
         const result = []
@@ -302,6 +349,11 @@ export function useRequestOrder() {
         return result
     })
 
+    /**
+     * Lista de comensales filtrada dinámicamente según el término de búsqueda ingresado.
+     * Insensible a mayúsculas, tildes/acentos y comillas. Soporta múltiples palabras.
+     * @type {import('vue').ComputedRef<Array<Object>>}
+     */
     const filteredPersonnel = computed(() => {
         const q = normalizeText(searchQuery.value)
         if (!q) return personnelList.value
@@ -316,6 +368,15 @@ export function useRequestOrder() {
         })
     })
 
+    /**
+     * Determina si la vianda asignada a una persona queda categorizada como 'REGULAR' o 'EXCEPCIÓN'.
+     * Las asignaciones se consideran regulares en el orden de incorporación de la nómina hasta
+     * completar el cupo del sector para esa comida; las que excedan el límite pasan a ser excepciones.
+     *
+     * @param {Object} person - Objeto del comensal.
+     * @param {('desayuno'|'almuerzo'|'merienda'|'cena')} mealKey - Tipo de comida.
+     * @returns {('REGULAR'|'EXCEPCIÓN'|null)} Estado de cupo de la vianda o null si no fue solicitada.
+     */
     function getItemStatus(person, mealKey) {
         if (!person || !person.meals || !person.meals[mealKey]) return null
 
@@ -333,6 +394,12 @@ export function useRequestOrder() {
         return countBefore < quotaLimit ? 'REGULAR' : 'EXCEPCIÓN'
     }
 
+    /**
+     * Alterna la selección de una comida específica para todos los comensales de la tabla.
+     * Si todos la tienen seleccionada, la desmarca para todos; caso contrario, la marca.
+     *
+     * @param {('desayuno'|'almuerzo'|'merienda'|'cena')} mealKey - Clave de la comida.
+     */
     function toggleColumnMeal(mealKey) {
         const allChecked = personnelList.value.every((p) => p.meals[mealKey])
         const targetValue = !allChecked
@@ -341,6 +408,12 @@ export function useRequestOrder() {
         })
     }
 
+    /**
+     * Alterna la selección de todas las comidas para una persona determinada.
+     * Si tiene las cuatro comidas marcadas, las desmarca todas; caso contrario, marca las cuatro.
+     *
+     * @param {Object} person - Comensal cuyas viandas se desean alternar.
+     */
     function togglePersonAllMeals(person) {
         const allSelected = Object.values(person.meals).every(Boolean)
         const targetValue = !allSelected
@@ -349,6 +422,12 @@ export function useRequestOrder() {
         })
     }
 
+    /**
+     * Añade una nueva persona (personal fijo o residente) a la lista activa del pedido.
+     * Si es personal fijo, también se persiste en la lista base de planta del sector.
+     *
+     * @param {Object} personItem - Datos de la persona a incorporar.
+     */
     function addPersonToOrderList(personItem) {
         if (personnelList.value.some((p) => p.id === personItem.id)) return
         const newEntry = {
@@ -373,6 +452,11 @@ export function useRequestOrder() {
         }
     }
 
+    /**
+     * Actualiza los datos nominativos y tipo de menú de una persona en la nómina del pedido.
+     *
+     * @param {Object} updatedData - Datos editados (id, nombre, apellido, dni, menu, tipo_menu_id).
+     */
     function updatePersonInOrderList(updatedData) {
         const updateEntry = (list) => {
             const index = list.findIndex((p) => p.id === updatedData.id)
@@ -394,11 +478,19 @@ export function useRequestOrder() {
         updateEntry(baseSectorPersonnel.value)
     }
 
+    /**
+     * Quita a una persona de la lista del pedido actual y de la lista base del sector.
+     *
+     * @param {number|string} personId - Identificador único de la persona.
+     */
     function removePersonFromOrderList(personId) {
         personnelList.value = personnelList.value.filter((p) => p.id !== personId)
         baseSectorPersonnel.value = baseSectorPersonnel.value.filter((p) => p.id !== personId)
     }
 
+    /**
+     * Desmarca todas las comidas seleccionadas para todos los comensales y limpia mensajes de error.
+     */
     function resetSelectedMeals() {
         submitError.value = null
         conflictingRequests.value = []
@@ -410,6 +502,9 @@ export function useRequestOrder() {
         })
     }
 
+    /**
+     * Cierra el modal de confirmación de éxito. Si estaba en modo edición, sale de dicho modo.
+     */
     function handleCloseSuccessModal() {
         showSuccessModal.value = false
         if (isEditMode.value) {
@@ -417,6 +512,9 @@ export function useRequestOrder() {
         }
     }
 
+    /**
+     * Cierra el modal de éxito e inicializa la vista para confeccionar un nuevo pedido en blanco.
+     */
     function handleStartNewOrder() {
         showSuccessModal.value = false
         if (isEditMode.value) {
@@ -427,7 +525,11 @@ export function useRequestOrder() {
     }
 
     /**
-     * Precarga la selección de comidas a partir del último pedido registrado del sector.
+     * Precarga la selección de comidas a partir del último pedido registrado del sector (`GET /api/requests?per_page=1`).
+     * Permite agilizar la carga diaria recuperando las viandas del personal del pedido previo.
+     *
+     * @async
+     * @returns {Promise<void>}
      */
     async function loadPreviousTemplate() {
         templateFeedbackMsg.value = null
@@ -485,8 +587,15 @@ export function useRequestOrder() {
     }
 
     /**
-     * Confirma y persiste el pedido vía POST /api/requests (creación, soportando días excluidos)
-     * o PUT /api/requests/<id> (edición).
+     * Valida, construye el payload nominado y envía la solicitud a la API:
+     * - En creación: envía `POST /api/requests`. Si se excluyeron días intermedios, particiona
+     *   el período en bloques consecutivos y previene cargas parciales si detecta colisiones de fechas.
+     * - En edición: envía `PUT /api/requests/:id` actualizando las viandas del pedido confirmado.
+     * - Procesa respuestas exitosas (`201` / `200`) calculando estadísticas de viandas regulares y excepciones.
+     * - Maneja errores de negocio (400 corte superado, 409 pedidos en conflicto con sus IDs y fechas).
+     *
+     * @async
+     * @returns {Promise<void>}
      */
     async function submitRequest() {
         submitError.value = null
