@@ -1,8 +1,14 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { apiClient } from '@/services/apiClient'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { calculateMinDate, calculateDateRange, normalizeText } from '@/utils/dateAndText'
+import {
+    calculateMinDate,
+    calculateDateRange,
+    expandDateRange,
+    groupConsecutiveDates,
+    normalizeText,
+} from '@/utils/dateAndText'
 
 export function useRequestOrder() {
     const authStore = useAuthStore()
@@ -17,10 +23,11 @@ export function useRequestOrder() {
     const loadingEditRequest = ref(false)
     const isEditMode = computed(() => Boolean(editingRequestId.value))
 
-    // --- PARÁMETROS DEL PEDIDO ---
+    // --- PARÁMETROS DEL PEDIDO Y EXCLUSIÓN DE DÍAS ---
     const periodicity = ref('diaria')
     const selectedDate = ref('')
     const minDate = ref('')
+    const excludedDates = ref([])
 
     const sectorName = computed(() => authStore.userSector || authStore.user?.sector || 'Quirófano')
     const cutoffTime = computed(() => configStore.horarioCorte || '18:00')
@@ -28,6 +35,49 @@ export function useRequestOrder() {
     const calculatedDateRange = computed(() => {
         return calculateDateRange(periodicity.value, selectedDate.value)
     })
+
+    // Días detallados del período actual con estado incluido/excluido
+    const periodDays = computed(() => {
+        const range = calculatedDateRange.value
+        const days = expandDateRange(range.fecha_desde, range.fecha_hasta)
+        return days.map((d) => ({
+            ...d,
+            excluded: excludedDates.value.includes(d.date),
+        }))
+    })
+
+    // Fechas ISO efectivamente activas (no excluidas)
+    const activeDates = computed(() => {
+        return periodDays.value.filter((d) => !d.excluded).map((d) => d.date)
+    })
+
+    // Al cambiar periodicidad o fecha base, limpiamos exclusiones previas
+    watch([periodicity, selectedDate], () => {
+        excludedDates.value = []
+    })
+
+    function toggleExcludedDate(isoDate) {
+        if (isEditMode.value) return
+        if (excludedDates.value.includes(isoDate)) {
+            excludedDates.value = excludedDates.value.filter((d) => d !== isoDate)
+        } else {
+            excludedDates.value = [...excludedDates.value, isoDate]
+        }
+    }
+
+    function toggleWeekendsExclusion() {
+        if (isEditMode.value) return
+        const weekendDates = periodDays.value.filter((d) => d.isWeekend).map((d) => d.date)
+        if (weekendDates.length === 0) return
+
+        const allWeekendsExcluded = weekendDates.every((d) => excludedDates.value.includes(d))
+        if (allWeekendsExcluded) {
+            excludedDates.value = excludedDates.value.filter((d) => !weekendDates.includes(d))
+        } else {
+            const merged = new Set([...excludedDates.value, ...weekendDates])
+            excludedDates.value = Array.from(merged)
+        }
+    }
 
     // --- CUPOS, PERSONAL Y CATÁLOGOS ---
     const sectorQuotas = ref({
@@ -156,6 +206,7 @@ export function useRequestOrder() {
             editingRequestId.value = pedido.id
             periodicity.value = 'diaria'
             selectedDate.value = pedido.fecha_desde
+            excludedDates.value = []
 
             const workingList = baseSectorPersonnel.value.map((p) => ({
                 ...p,
@@ -210,6 +261,7 @@ export function useRequestOrder() {
         submitError.value = null
         conflictingRequests.value = []
         templateFeedbackMsg.value = null
+        excludedDates.value = []
         periodicity.value = 'diaria'
         selectedDate.value = minDate.value
         personnelList.value = baseSectorPersonnel.value.map((p) => ({
@@ -227,6 +279,27 @@ export function useRequestOrder() {
             })
         })
         return totals
+    })
+
+    // Resumen diario por comida y tipo de menú para vista previa antes de confirmar
+    const dailyMenuBreakdown = computed(() => {
+        const mealsOrder = ['desayuno', 'almuerzo', 'merienda', 'cena']
+        const result = []
+
+        mealsOrder.forEach((meal) => {
+            const byMenu = {}
+            personnelList.value.forEach((p) => {
+                if (p.meals[meal]) {
+                    const menuLabel = p.menu || 'General'
+                    byMenu[menuLabel] = (byMenu[menuLabel] || 0) + 1
+                }
+            })
+            Object.entries(byMenu).forEach(([menu, count]) => {
+                result.push({ meal, menu, count })
+            })
+        })
+
+        return result
     })
 
     const filteredPersonnel = computed(() => {
@@ -412,7 +485,7 @@ export function useRequestOrder() {
     }
 
     /**
-     * Confirma y persiste el pedido vía POST /api/requests (creación)
+     * Confirma y persiste el pedido vía POST /api/requests (creación, soportando días excluidos)
      * o PUT /api/requests/<id> (edición).
      */
     async function submitRequest() {
@@ -426,6 +499,11 @@ export function useRequestOrder() {
 
         if (selectedDate.value < minDate.value) {
             submitError.value = `La fecha mínima permitida para registrar pedidos es ${minDate.value} debido al horario de corte.`
+            return
+        }
+
+        if (!isEditMode.value && activeDates.value.length === 0) {
+            submitError.value = 'Debe mantener al menos un día activo en el período seleccionado.'
             return
         }
 
@@ -453,22 +531,62 @@ export function useRequestOrder() {
             return
         }
 
-        const dateRange = calculatedDateRange.value
-        const payload = {
-            periodicidad: periodicity.value,
-            fecha_desde: dateRange.fecha_desde,
-            fecha_hasta: dateRange.fecha_hasta,
-            comidas: comidasPayload,
-        }
-
         isSubmitting.value = true
 
         try {
-            const res = isEditMode.value
-                ? await apiClient.put(`/requests/${editingRequestId.value}`, payload)
-                : await apiClient.post('/requests', payload)
+            let pedidosCreados = []
+            let fechaDesdeFinal = selectedDate.value
+            let fechaHastaFinal = selectedDate.value
 
-            const pedidosCreados = Array.isArray(res) ? res : [res]
+            if (isEditMode.value) {
+                const payload = {
+                    periodicidad: 'diaria',
+                    fecha_desde: selectedDate.value,
+                    fecha_hasta: selectedDate.value,
+                    comidas: comidasPayload,
+                }
+                const res = await apiClient.put(`/requests/${editingRequestId.value}`, payload)
+                pedidosCreados = Array.isArray(res) ? res : [res]
+            } else {
+                const fechasActivas = activeDates.value
+                fechaDesdeFinal = fechasActivas[0]
+                fechaHastaFinal = fechasActivas[fechasActivas.length - 1]
+                const blocks = groupConsecutiveDates(fechasActivas)
+
+                // Si hay más de un bloque por exclusión de días intermedios, pre-verificamos
+                // que ninguno de los días activos tenga ya un pedido existente para evitar cargas parciales.
+                if (blocks.length > 1) {
+                    const checkRes = await apiClient
+                        .get(`/requests?fecha_desde=${fechaDesdeFinal}&fecha_hasta=${fechaHastaFinal}&per_page=100`)
+                        .catch(() => null)
+
+                    const existentes = (checkRes?.items || []).filter(
+                        (p) => p.estado !== 'rechazado' && fechasActivas.includes(p.fecha_desde)
+                    )
+
+                    if (existentes.length > 0) {
+                        conflictingRequests.value = existentes.map((p) => ({
+                            fecha: p.fecha_desde,
+                            request_id: p.id,
+                        }))
+                        const desc = existentes.map((p) => `${p.fecha_desde} (pedido #${p.id})`).join(', ')
+                        submitError.value = `Ya existen pedidos registrados para este sector en las siguientes fechas: ${desc}. Puede abrir el pedido existente desde los botones inferiores para editar sus viandas.`
+                        return
+                    }
+                }
+
+                for (const block of blocks) {
+                    const blockPayload = {
+                        periodicidad: block.dias === 1 ? 'diaria' : periodicity.value,
+                        fecha_desde: block.fecha_desde,
+                        fecha_hasta: block.fecha_hasta,
+                        comidas: comidasPayload,
+                    }
+                    const res = await apiClient.post('/requests', blockPayload)
+                    const creadosBloque = Array.isArray(res) ? res : [res]
+                    pedidosCreados.push(...creadosBloque)
+                }
+            }
 
             let totalRegulares = 0
             let totalExcepciones = 0
@@ -486,8 +604,8 @@ export function useRequestOrder() {
                 isEdit: isEditMode.value,
                 pedidos: pedidosCreados,
                 cantidadDias: pedidosCreados.length,
-                fechaDesde: dateRange.fecha_desde,
-                fechaHasta: dateRange.fecha_hasta,
+                fechaDesde: fechaDesdeFinal,
+                fechaHasta: fechaHastaFinal,
                 totalViandas: totalViandasSeleccionadas * pedidosCreados.length,
                 regulares: totalRegulares,
                 excepciones: totalExcepciones,
@@ -509,7 +627,6 @@ export function useRequestOrder() {
                 errorMsg = err.message
             }
 
-            // Capturar conflictos de fecha con request_id desde details
             const rawDetails = errorPayload?.details
             if (Array.isArray(rawDetails)) {
                 conflictingRequests.value = rawDetails.filter(
@@ -517,7 +634,6 @@ export function useRequestOrder() {
                 )
             }
 
-            // Respaldo: si no vinieron en details, extraer fechas y #ID del mensaje
             if (conflictingRequests.value.length === 0) {
                 const matches = [...errorMsg.matchAll(/(\d{4}-\d{2}-\d{2})\s*\(pedido\s*#(\d+)\)/gi)]
                 if (matches.length > 0) {
@@ -544,6 +660,9 @@ export function useRequestOrder() {
         periodicity,
         selectedDate,
         minDate,
+        excludedDates,
+        periodDays,
+        activeDates,
         sectorName,
         cutoffTime,
         calculatedDateRange,
@@ -553,6 +672,7 @@ export function useRequestOrder() {
         menuTypes,
         personnelTypes,
         totalsByMeal,
+        dailyMenuBreakdown,
         filteredPersonnel,
         isSubmitting,
         submitError,
@@ -566,6 +686,8 @@ export function useRequestOrder() {
         loadInitialData,
         loadOrderForEdit,
         cancelEditMode,
+        toggleExcludedDate,
+        toggleWeekendsExclusion,
         getItemStatus,
         toggleColumnMeal,
         togglePersonAllMeals,

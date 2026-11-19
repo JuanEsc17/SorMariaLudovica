@@ -76,6 +76,74 @@ export function calculateDateRange(period, startDateStr) {
     return { fecha_desde: startDateStr, fecha_hasta: startDateStr, dias: 1 }
 }
 
+const SHORT_DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+/**
+ * Expande un rango [fecha_desde, fecha_hasta] en la lista de días individuales
+ * con metadata útil para mostrar chips seleccionables en la UI.
+ */
+export function expandDateRange(startDateStr, endDateStr) {
+    if (!startDateStr || !endDateStr) return []
+
+    const [sy, sm, sd] = startDateStr.split('-').map(Number)
+    const [ey, em, ed] = endDateStr.split('-').map(Number)
+    const current = new Date(sy, sm - 1, sd)
+    const end = new Date(ey, em - 1, ed)
+
+    const result = []
+    while (current <= end) {
+        const y = current.getFullYear()
+        const m = String(current.getMonth() + 1).padStart(2, '0')
+        const d = String(current.getDate()).padStart(2, '0')
+        const dayOfWeek = current.getDay()
+
+        result.push({
+            date: `${y}-${m}-${d}`,
+            dayName: SHORT_DAYS[dayOfWeek],
+            shortDate: `${d}/${m}`,
+            isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
+        })
+
+        current.setDate(current.getDate() + 1)
+    }
+
+    return result
+}
+
+/**
+ * Agrupa un arreglo ordenado de fechas ISO ('YYYY-MM-DD') en bloques contiguos.
+ * Ej: ['2026-11-23', '2026-11-24', '2026-11-26'] ->
+ * [{ fecha_desde: '2026-11-23', fecha_hasta: '2026-11-24', dias: 2 },
+ *  { fecha_desde: '2026-11-26', fecha_hasta: '2026-11-26', dias: 1 }]
+ */
+export function groupConsecutiveDates(sortedIsoDates) {
+    if (!Array.isArray(sortedIsoDates) || sortedIsoDates.length === 0) return []
+
+    const blocks = []
+    let blockStart = sortedIsoDates[0]
+    let prevDateStr = sortedIsoDates[0]
+    let count = 1
+
+    for (let i = 1; i < sortedIsoDates.length; i++) {
+        const currStr = sortedIsoDates[i]
+        const [py, pm, pd] = prevDateStr.split('-').map(Number)
+        const nextExpected = new Date(py, pm - 1, pd + 1)
+        const expStr = `${nextExpected.getFullYear()}-${String(nextExpected.getMonth() + 1).padStart(2, '0')}-${String(nextExpected.getDate()).padStart(2, '0')}`
+
+        if (currStr === expStr) {
+            count++
+        } else {
+            blocks.push({ fecha_desde: blockStart, fecha_hasta: prevDateStr, dias: count })
+            blockStart = currStr
+            count = 1
+        }
+        prevDateStr = currStr
+    }
+
+    blocks.push({ fecha_desde: blockStart, fecha_hasta: prevDateStr, dias: count })
+    return blocks
+}
+
 /**
  * Normaliza texto eliminando acentos/tildes, comillas y convirtiendo a minúsculas.
  */

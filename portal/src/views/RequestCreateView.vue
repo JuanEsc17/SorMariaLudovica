@@ -22,6 +22,8 @@ const {
   periodicity,
   selectedDate,
   minDate,
+  periodDays,
+  activeDates,
   sectorName,
   cutoffTime,
   calculatedDateRange,
@@ -31,6 +33,7 @@ const {
   menuTypes,
   personnelTypes,
   totalsByMeal,
+  dailyMenuBreakdown,
   filteredPersonnel,
   isSubmitting,
   submitError,
@@ -42,6 +45,8 @@ const {
   loadInitialData,
   loadOrderForEdit,
   cancelEditMode,
+  toggleExcludedDate,
+  toggleWeekendsExclusion,
   getItemStatus,
   toggleColumnMeal,
   togglePersonAllMeals,
@@ -201,10 +206,15 @@ onMounted(async () => {
         v-model:selected-date="selectedDate"
         :min-date="minDate"
         :calculated-date-range="calculatedDateRange"
+        :period-days="periodDays"
+        :active-dates-count="activeDates.length"
+        :daily-menu-breakdown="dailyMenuBreakdown"
         :loading-previous-template="loadingPreviousTemplate"
         :template-feedback-msg="templateFeedbackMsg"
         :is-edit-mode="isEditMode"
         @load-template="loadPreviousTemplate"
+        @toggle-day="toggleExcludedDate"
+        @toggle-weekends="toggleWeekendsExclusion"
       />
 
       <QuotasSummaryGrid
