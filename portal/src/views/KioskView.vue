@@ -145,7 +145,7 @@ function volverAAutomatica() {
         <button class="btn-salir" @click="cerrarSesion">Cerrar sesión</button>
       </div>
     </header>
-    <div class="modos">
+    <div class="modos pestanas">
       <button class="btn-modo" :class="{ activo: vista === 'entrega' }" @click="vista = 'entrega'">Entrega</button>
       <button class="btn-modo" :class="{ activo: vista === 'resumen' }" @click="verResumen">Resumen del día</button>
     </div>
@@ -258,6 +258,7 @@ function volverAAutomatica() {
   padding: 1rem 1.5rem;
   font-size: 1.05rem;
   user-select: none;
+  overflow-x: hidden;
 }
 .kiosco-header {
   display: flex;
@@ -319,6 +320,8 @@ function volverAAutomatica() {
   border-color: #2f6f68; 
 }
 .campo { 
+  width: 100%;
+  min-width: 0;
   min-height: 60px; 
   font-size: 1.6rem; 
   padding: 0 1rem; 
@@ -376,22 +379,26 @@ function volverAAutomatica() {
   font-size: 1.05rem; 
   font-weight: 600; 
   cursor: pointer;
+  padding: 0 1rem;
 }
 .btn-retiro.activo { 
   background: #2f6f68; 
   color: #fff; 
   }
 .columnas { 
-    display: grid; 
-    grid-template-columns: 3fr 2fr; 
-    gap: 1rem; 
-    align-items: start; 
-    }
+  display: grid; 
+  grid-template-columns: 3fr 2fr; 
+  gap: 1rem; 
+  align-items: start; 
+}
 .columna-derecha { 
-    display: grid; 
-    gap: 1rem; 
-    min-width: 0;
-    }
+  display: grid; 
+  gap: 1rem; 
+}
+.kiosco-main > *,
+.columnas > * {
+  min-width: 0;   /* que ningún hijo de la grilla sea más ancho que la pantalla */
+}
 .comida-en-curso {
   display: flex;
   flex-wrap: wrap;
@@ -416,16 +423,21 @@ function volverAAutomatica() {
   .columnas { grid-template-columns: 1fr 1fr; }
   .kiosco { padding: 0.75rem; }
 }
+@media (min-width: 768px) and (max-width: 1024px) and (orientation: portrait) {  /* tablet vertical */
+  .columnas { grid-template-columns: 1fr; }
+}
 @media (max-width: 767px) {                           /* móvil */
   .columnas { grid-template-columns: 1fr; }
   .kiosco-header { flex-direction: column; align-items: stretch; gap: 0.5rem; }
   .header-derecha { flex-wrap: wrap; }
   .kiosco { padding: 0.5rem; }
   .barra { flex-direction: column; align-items: stretch; gap: 0.5rem; }
-  .selector-retiro { display: grid; grid-template-columns: 1fr 1fr; }
-  .btn-retiro { min-width: 0; }
+  .selector-retiro { display: grid; grid-template-columns: 1fr 1fr; background: transparent; border: none; padding: 0; }
+  .btn-retiro { min-width: 0; background: #fff; border: 1px solid #ccc; }
+  .btn-retiro.activo { background: #2f6f68; border-color: #2f6f68; }
   .comida-en-curso { font-size: 1.3rem; }
   .panel { padding: 0.75rem; }
   .sectores { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
+.pestanas { margin-bottom: 1rem; }   /* separa Entrega/Resumen de la barra de comidas */
 </style>

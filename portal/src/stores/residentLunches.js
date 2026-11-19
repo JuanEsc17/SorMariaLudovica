@@ -10,7 +10,9 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
   const excluidosIds = ref(new Set())
   const cargandoResidentes = ref(false)
   const generando = ref(false)
+  const errorCarga = ref(false)
   const errorMsg = ref('')
+  const warningMsg = ref('')
   const exitoMsg = ref('')
   const resultadoUltimo = ref(null)
 
@@ -35,6 +37,7 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
   // ==========================================
   function limpiarMensajes() {
     errorMsg.value = ''
+    warningMsg.value = ''
     exitoMsg.value = ''
   }
 
@@ -45,6 +48,7 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
 
   async function cargarResidentes() {
     cargandoResidentes.value = true
+    errorCarga.value = false
     limpiarMensajes()
 
     try {
@@ -86,6 +90,7 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
       excluidosIds.value = new Set()
       return true
     } catch (err) {
+      errorCarga.value = true
       errorMsg.value = err.message || 'Error al cargar el listado de residentes.'
       residentes.value = []
       return false
@@ -132,8 +137,18 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
 
       const res = await apiClient.post('/resident-lunches', payload)
       resultadoUltimo.value = res
-      exitoMsg.value = `¡Se generaron exitosamente ${res?.generados ?? 0} almuerzo(s) de residentes!`
-      return { success: true, data: res }
+      const generados = res?.generados ?? 0
+
+      if (generados === 0) {
+        warningMsg.value =
+          'No se generaron nuevos almuerzos porque todos los residentes seleccionados ya contaban con vianda asignada o fueron omitidos en el período.'
+        exitoMsg.value = ''
+      } else {
+        exitoMsg.value = `¡Se generaron exitosamente ${generados} almuerzo(s) de residentes!`
+        warningMsg.value = ''
+      }
+
+      return { success: true, data: res, zeroGenerated: generados === 0 }
     } catch (err) {
       const mensaje = err.message || 'Error al generar los almuerzos de residentes.'
       errorMsg.value = mensaje
@@ -149,7 +164,9 @@ export const useResidentLunchesStore = defineStore('residentLunches', () => {
     excluidosIds,
     cargandoResidentes,
     generando,
+    errorCarga,
     errorMsg,
+    warningMsg,
     exitoMsg,
     resultadoUltimo,
 
