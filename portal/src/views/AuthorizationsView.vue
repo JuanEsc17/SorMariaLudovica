@@ -21,6 +21,7 @@ const {
   cargandoDetalle,
   guardando,
   rechazando,
+  exportandoCsv,
   errorMsg,
   exitoMsg,
   vistaModo,
@@ -558,14 +559,34 @@ onMounted(async () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          class="btn-refresh"
-          @click="authzStore.cargarPedidos(page)"
-          title="Recargar pedidos"
-        >
-          🔄 Actualizar
-        </button>
+        <div class="orders-header-actions">
+          <button
+            type="button"
+            class="btn-export-csv"
+            :disabled="exportandoCsv || cargandoPedidos"
+            @click="authzStore.exportarPersonasCSV"
+            title="Descargar CSV con detalle nominado de personas autorizadas del período"
+          >
+            ⬇ CSV Personas
+          </button>
+          <button
+            type="button"
+            class="btn-export-csv"
+            :disabled="exportandoCsv || cargandoPedidos"
+            @click="authzStore.exportarTotalesCSV"
+            title="Descargar CSV con totales pedidos y autorizados por sector"
+          >
+            ⬇ CSV Totales
+          </button>
+          <button
+            type="button"
+            class="btn-refresh"
+            @click="authzStore.cargarPedidos(page)"
+            title="Recargar pedidos"
+          >
+            🔄 Actualizar
+          </button>
+        </div>
       </div>
 
       <!-- ESTADO: CARGANDO -->
@@ -2203,6 +2224,38 @@ input:disabled + .slider {
   background-color: #ffffff;
 }
 
+.orders-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.btn-export-csv {
+  background-color: #f0fdf4;
+  border: 1px solid #14463f;
+  color: #14463f;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.375rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all 0.15s ease;
+}
+
+.btn-export-csv:hover:not(:disabled) {
+  background-color: #14463f;
+  color: #ffffff;
+}
+
+.btn-export-csv:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ==========================================
    RESPONSIVE DESIGN (< 767px, 768px-1024px)
    ========================================== */
@@ -2293,6 +2346,12 @@ input:disabled + .slider {
     gap: 0.75rem;
   }
 
+  .orders-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-export-csv,
   .btn-refresh {
     width: 100%;
     min-height: 44px;

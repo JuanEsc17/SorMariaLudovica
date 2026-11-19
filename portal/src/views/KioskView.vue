@@ -390,6 +390,7 @@ function volverAAutomatica() {
 .columna-derecha { 
     display: grid; 
     gap: 1rem; 
+    min-width: 0;
     }
 .comida-en-curso {
   display: flex;
@@ -420,5 +421,11 @@ function volverAAutomatica() {
   .kiosco-header { flex-direction: column; align-items: stretch; gap: 0.5rem; }
   .header-derecha { flex-wrap: wrap; }
   .kiosco { padding: 0.5rem; }
+  .barra { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .selector-retiro { display: grid; grid-template-columns: 1fr 1fr; }
+  .btn-retiro { min-width: 0; }
+  .comida-en-curso { font-size: 1.3rem; }
+  .panel { padding: 0.75rem; }
+  .sectores { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
 </style>

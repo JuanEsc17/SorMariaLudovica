@@ -229,4 +229,11 @@ async function confirmar() {
     color: #999;
     border-color: #e0e0e0;
 }
+@media (max-width: 767px) {
+  .panel-retiro { padding: 0.75rem; }
+  .fila { gap: 0.5rem; }
+  .resumen { font-size: 0.95rem; }
+  .resumen th, .resumen td { padding: 0.4rem 0.3rem; overflow-wrap: anywhere; }
+  .opciones .btn-opcion { flex: 1 1 100%; }
+}
 </style>
