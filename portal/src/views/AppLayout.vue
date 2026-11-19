@@ -87,6 +87,11 @@ async function handleLogout() {
           <!-- Enlaces para Jefe de Servicio -->
           <template v-if="authStore.userRole === 'Jefe de Servicio'">
             <router-link to="/pedidos" class="nav-item" @click="cerrarMenu">
+              <span class="nav-icon">➕</span>
+              <span>Crear Pedido</span>
+            </router-link>
+
+            <router-link to="/mis-pedidos" class="nav-item" @click="cerrarMenu">
               <span class="nav-icon">📋</span>
               <span>Mis Pedidos</span>
             </router-link>
