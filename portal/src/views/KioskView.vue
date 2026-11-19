@@ -258,6 +258,7 @@ function volverAAutomatica() {
   padding: 1rem 1.5rem;
   font-size: 1.05rem;
   user-select: none;
+  overflow-x: hidden;
 }
 .kiosco-header {
   display: flex;
@@ -319,6 +320,8 @@ function volverAAutomatica() {
   border-color: #2f6f68; 
 }
 .campo { 
+  width: 100%;
+  min-width: 0;
   min-height: 60px; 
   font-size: 1.6rem; 
   padding: 0 1rem; 
@@ -382,16 +385,19 @@ function volverAAutomatica() {
   color: #fff; 
   }
 .columnas { 
-    display: grid; 
-    grid-template-columns: 3fr 2fr; 
-    gap: 1rem; 
-    align-items: start; 
-    }
+  display: grid; 
+  grid-template-columns: 3fr 2fr; 
+  gap: 1rem; 
+  align-items: start; 
+}
 .columna-derecha { 
-    display: grid; 
-    gap: 1rem; 
-    min-width: 0;
-    }
+  display: grid; 
+  gap: 1rem; 
+}
+.kiosco-main > *,
+.columnas > * {
+  min-width: 0;   /* que ningún hijo de la grilla sea más ancho que la pantalla */
+}
 .comida-en-curso {
   display: flex;
   flex-wrap: wrap;
