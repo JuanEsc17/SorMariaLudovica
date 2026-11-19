@@ -10,6 +10,7 @@
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequestHistory } from '@/composables/useRequestHistory'
+import { formatDate } from '@/utils/dateAndText'
 import RequestDetailModal from '@/components/requests/RequestDetailModal.vue'
 import DeleteRequestModal from '@/components/requests/DeleteRequestModal.vue'
 
@@ -255,7 +256,7 @@ onMounted(() => {
 
               <td>
                 <div class="date-cell">
-                  <strong>{{ order.fecha_desde }}</strong>
+                  <strong>{{ formatDate(order.fecha_desde) }}</strong>
                   <small class="capitalize text-muted">Carga {{ order.periodicidad }}</small>
                 </div>
               </td>
@@ -880,5 +881,72 @@ onMounted(() => {
 .page-info {
   font-size: 0.825rem;
   color: #475569;
+}
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVE (3 resoluciones: Tablets 768px-1024px, Móviles <767px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .header-actions {
+    justify-content: flex-start;
+  }
+
+  .filters-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .title-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cutoff-badge {
+    justify-content: center;
+  }
+
+  .filters-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-buttons {
+    flex-direction: column;
+  }
+
+  .table-header-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .pagination-bar {
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .btn-page {
+    width: 100%;
+  }
 }
 </style>

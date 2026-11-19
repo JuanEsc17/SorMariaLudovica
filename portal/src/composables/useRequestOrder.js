@@ -16,6 +16,7 @@ import {
     expandDateRange,
     groupConsecutiveDates,
     normalizeText,
+    formatDate,
 } from '@/utils/dateAndText'
 
 /**
@@ -678,7 +679,7 @@ export function useRequestOrder() {
                             fecha: p.fecha_desde,
                             request_id: p.id,
                         }))
-                        const desc = existentes.map((p) => `${p.fecha_desde} (pedido #${p.id})`).join(', ')
+                        const desc = existentes.map((p) => `${formatDate(p.fecha_desde)} (pedido #${p.id})`).join(', ')
                         submitError.value = `Ya existen pedidos registrados para este sector en las siguientes fechas: ${desc}. Puede abrir el pedido existente desde los botones inferiores para editar sus viandas.`
                         return
                     }

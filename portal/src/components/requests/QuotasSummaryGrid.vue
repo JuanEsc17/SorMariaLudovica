@@ -168,4 +168,19 @@ defineProps({
 .text-warning {
   color: #b45309;
 }
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVE (3 resoluciones: Tablets 768px-1024px, Móviles <767px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .quotas-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .quotas-grid {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

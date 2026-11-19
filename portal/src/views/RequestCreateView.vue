@@ -17,6 +17,7 @@ import IncorporatePersonnelModal from '@/components/requests/IncorporatePersonne
 import EditPersonnelModal from '@/components/requests/EditPersonnelModal.vue'
 import DeletePersonnelModal from '@/components/requests/DeletePersonnelModal.vue'
 import OrderSuccessModal from '@/components/requests/OrderSuccessModal.vue'
+import { formatDate } from '@/utils/dateAndText'
 
 const route = useRoute()
 const router = useRouter()
@@ -222,7 +223,7 @@ onMounted(async () => {
       <div class="edit-banner-info">
         <span class="edit-banner-icon">📝</span>
         <div>
-          <strong>Estás editando el Pedido #{{ editingRequestId }} (Fecha: {{ selectedDate }})</strong>
+          <strong>Estás editando el Pedido #{{ editingRequestId }} (Fecha: {{ formatDate(selectedDate) }})</strong>
           <p>
             Podés sumar o quitar comensales y cambiar sus viandas. Al guardar, se actualizará este pedido existente.
           </p>
@@ -569,5 +570,61 @@ onMounted(async () => {
   border: none;
   border-radius: 6px;
   cursor: pointer;
+}
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVE (3 resoluciones: Tablets 768px-1024px, Móviles <767px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .cutoff-badge {
+    align-self: flex-start;
+  }
+
+  .edit-mode-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .btn-exit-edit {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+@media (max-width: 767px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .title-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .cutoff-badge {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .edit-mode-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .btn-exit-edit {
+    width: 100%;
+    text-align: center;
+  }
 }
 </style>

@@ -8,6 +8,7 @@
  */
 
 import { ref, watch, nextTick } from 'vue'
+import { formatDate } from '@/utils/dateAndText'
 
 /**
  * Propiedades del componente.
@@ -348,7 +349,7 @@ watch(
               class="btn-open-conflict"
               @click="emit('open-existing-request', conflict.request_id)"
             >
-              ✏️ Abrir y editar Pedido #{{ conflict.request_id }} ({{ conflict.fecha }})
+              ✏️ Abrir y editar Pedido #{{ conflict.request_id }} ({{ formatDate(conflict.fecha) }})
             </button>
           </div>
         </div>
@@ -889,5 +890,50 @@ watch(
 .btn-open-conflict:hover {
   background-color: #fee2e2;
   border-color: #dc2626;
+}
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVE (3 resoluciones: Tablets 768px-1024px, Móviles <767px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .table-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .table-wrapper {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .table-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .table-wrapper {
+    overflow-x: auto;
+  }
+
+  .table-footer {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .btn-cancel,
+  .btn-submit-order {
+    width: 100%;
+  }
 }
 </style>

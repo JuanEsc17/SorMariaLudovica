@@ -8,6 +8,7 @@
  */
 
 import { computed } from 'vue'
+import { formatDate } from '@/utils/dateAndText'
 
 /**
  * Propiedades del componente.
@@ -140,10 +141,10 @@ const allWeekendsExcluded = computed(() => {
         />
         <small class="help-text">
           <span v-if="isEditMode">Fecha fija del pedido en edición.</span>
-          <span v-else-if="periodicity === 'diaria'">Fecha única del pedido. Mínima permitida: {{ minDate }}</span>
+          <span v-else-if="periodicity === 'diaria'">Fecha única del pedido. Mínima permitida: {{ formatDate(minDate) }}</span>
           <span v-else>
-            Rango: <strong>{{ calculatedDateRange.fecha_desde }}</strong> al
-            <strong>{{ calculatedDateRange.fecha_hasta }}</strong> ·
+            Rango: <strong>{{ formatDate(calculatedDateRange.fecha_desde) }}</strong> al
+            <strong>{{ formatDate(calculatedDateRange.fecha_hasta) }}</strong> ·
             <strong>{{ activeDatesCount }}</strong> de {{ calculatedDateRange.dias }} días activos
           </span>
         </small>
@@ -444,5 +445,39 @@ const allWeekendsExcluded = computed(() => {
   padding: 0.65rem 0.9rem;
   font-size: 0.825rem;
   font-weight: 600;
+}
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVE (3 resoluciones: Tablets 768px-1024px, Móviles <767px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .form-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .form-actions-col {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 767px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .days-selector-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .btn-weekend-toggle {
+    width: 100%;
+    text-align: center;
+  }
+
+  .days-chips-grid {
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  }
 }
 </style>

@@ -8,6 +8,7 @@
  */
 
 import { computed } from 'vue'
+import { formatDate } from '@/utils/dateAndText'
 
 /**
  * Propiedades del componente.
@@ -146,7 +147,7 @@ function formatAuthState(state) {
           <div class="meta-grid">
             <div class="meta-item">
               <span class="meta-label">Fecha del Servicio</span>
-              <strong class="meta-value">{{ order.fecha_desde }}</strong>
+              <strong class="meta-value">{{ formatDate(order.fecha_desde) }}</strong>
             </div>
             <div class="meta-item">
               <span class="meta-label">Periodicidad de Carga</span>

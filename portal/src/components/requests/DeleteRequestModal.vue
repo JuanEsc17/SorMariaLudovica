@@ -5,6 +5,8 @@
  * Solo habilitado para pedidos en estado 'confirmado' que no hayan superado el horario de corte.
  */
 
+import { formatDate } from '@/utils/dateAndText'
+
 /**
  * Propiedades del componente.
  * @property {boolean} [show=false] - Controla la visibilidad del modal.
@@ -61,7 +63,7 @@ const emit = defineEmits(['close', 'confirm'])
         <p class="confirm-text">
           ¿Estás seguro de que deseás eliminar permanentemente el
           <strong>Pedido #{{ order.id }}</strong> correspondiente al día
-          <strong>{{ order.fecha_desde }}</strong>?
+          <strong>{{ formatDate(order.fecha_desde) }}</strong>?
         </p>
 
         <div class="info-box">

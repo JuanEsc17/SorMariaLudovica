@@ -6,6 +6,8 @@
  * el desglose de viandas regulares vs. excepciones y el aviso de autorización pendiente por Alimentación.
  */
 
+import { formatDate } from '@/utils/dateAndText'
+
 /**
  * Propiedades del componente.
  * @property {boolean} show - Controla la visibilidad del modal de éxito.
@@ -75,9 +77,9 @@ const emit = defineEmits(['close', 'start-new'])
           <div class="summary-row">
             <span class="summary-label">Período de cobertura:</span>
             <span class="summary-value">
-              <strong>{{ successData.fechaDesde }}</strong>
+              <strong>{{ formatDate(successData.fechaDesde) }}</strong>
               <span v-if="successData.fechaDesde !== successData.fechaHasta">
-                al <strong>{{ successData.fechaHasta }}</strong> ({{ successData.cantidadDias }} días)
+                al <strong>{{ formatDate(successData.fechaHasta) }}</strong> ({{ successData.cantidadDias }} días)
               </span>
             </span>
           </div>

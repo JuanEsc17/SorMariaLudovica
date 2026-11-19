@@ -181,6 +181,32 @@ export function groupConsecutiveDates(sortedIsoDates) {
 }
 
 /**
+ * Formatea una fecha en formato ISO ('YYYY-MM-DD') o instancia de Date a 'DD/MM/AAAA'
+ * conforme a los requerimientos de accesibilidad y presentación en español.
+ *
+ * @param {string|Date|null|undefined} dateVal - Fecha en formato ISO ('YYYY-MM-DD') o instancia Date.
+ * @returns {string} Fecha formateada como 'DD/MM/AAAA' o cadena vacía si es nula/inválida.
+ * @example
+ * formatDate('2026-11-20') // -> '20/11/2026'
+ */
+export function formatDate(dateVal) {
+    if (!dateVal) return ''
+    if (typeof dateVal === 'string') {
+        const parts = dateVal.split('T')[0].split('-')
+        if (parts.length === 3) {
+            const [y, m, d] = parts
+            return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`
+        }
+    }
+    const d = new Date(dateVal)
+    if (isNaN(d.getTime())) return String(dateVal)
+    const day = String(d.getDate()).padStart(2, '0')
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const year = d.getFullYear()
+    return `${day}/${month}/${year}`
+}
+
+/**
  * Normaliza una cadena de texto eliminando diacríticos/acentos/tildes, comillas
  * tipográficas/simples/dobles, espacios superfluos y convirtiendo a minúsculas.
  * Permite realizar búsquedas dinámicas e insensibles (ej: "Sofía" == "sofia", "Gómez" == "gomez").
