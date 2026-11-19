@@ -35,7 +35,13 @@ const router = createRouter({
     {
       path: '/pedidos',
       name: 'pedidos',
-      component: HomeView,
+      component: () => import('../views/RequestCreateView.vue'),
+      meta: { requiresAuth: true, roles: ['Jefe de Servicio'] },
+    },
+    {
+      path: '/mis-pedidos',
+      name: 'mis-pedidos',
+      component: () => import('../views/RequestHistoryView.vue'),
       meta: { requiresAuth: true, roles: ['Jefe de Servicio'] },
     },
     {
@@ -118,7 +124,7 @@ router.beforeEach(async (to, from, next) => {
     if (authStore.userRole === 'Administrador') {
       return next({ path: '/unauthorized' })
     }
-        // La raíz ('/' o rutas inexistentes que caen en el comodín) lleva a la pantalla inicial del rol
+    // La raíz ('/' o rutas inexistentes que caen en el comodín) lleva a la pantalla inicial del rol
     if (to.path === '/') {
       const inicial = authStore.getRutaInicialPorRol()
       if (inicial !== '/') {

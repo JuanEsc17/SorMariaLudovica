@@ -18,6 +18,15 @@ class BaseModel(DeclarativeBase):
 
 def create_tables():
     from src.core.models import Rol, Usuario, Sector, TipoPersonal, TipoMenu, Personal, ConfiguracionSistema, Cupo, Pedido, DetallePedido, Entrega, DetalleEntrega, RegistroOperacion, Permiso
+    from sqlalchemy import text
+
+    if db.engine.dialect.name == "postgresql":
+        try:
+            with db.engine.connect() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent;"))
+                conn.commit()
+        except Exception:
+            pass
 
     BaseModel.metadata.create_all(db.engine)
 

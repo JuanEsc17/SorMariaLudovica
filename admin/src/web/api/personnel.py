@@ -19,6 +19,7 @@ def _responder_error(status_code: int, error_list: list[str] | str):
     return errors.bad_request(description="Datos inválidos.", details=error_list if isinstance(error_list, list) else [error_list])
 
 
+@bp.route('', methods=["GET"], strict_slashes=False)
 @bp.route('/', methods=["GET"], strict_slashes=False)
 @api_permiso_requerido("personnel_index")
 def get_all():
@@ -61,6 +62,7 @@ def get_one(personnel_id):
     return jsonify(persona.to_dict()), 200
 
 
+@bp.route("", methods=["POST"], strict_slashes=False)
 @bp.route("/", methods=["POST"], strict_slashes=False)
 @api_permiso_requerido("personnel_new")
 def create():
