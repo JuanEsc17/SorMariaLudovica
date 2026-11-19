@@ -20,6 +20,7 @@ const emit = defineEmits(['reintentar'])
         Entregadas: <strong>{{ resumen.total_entregadas }}</strong> ·
         Pendientes: <strong>{{ resumen.total_pendientes }}</strong>
       </p>
+      <div class="tabla-scroll">
       <table>
         <thead><tr><th>Comida</th><th>Menú</th><th>Autorizadas</th><th>Entregadas</th><th>Pendientes</th></tr></thead>
         <tbody>
@@ -35,6 +36,7 @@ const emit = defineEmits(['reintentar'])
           </template>
         </tbody>
       </table>
+      </div>
     </template>
   </section>
 </template>
@@ -79,5 +81,13 @@ th, td {
     background: #2f6f68;
     color: #fff;
     font-size: 1.05rem;
+}
+.tabla-scroll { overflow-x: auto; }   /* scrollea la tabla, no la página */
+
+@media (max-width: 767px) {
+  .resumen-dia { padding: 0.75rem; }
+  .totales { font-size: 1.05rem; }
+  table { font-size: 0.95rem; }
+  th, td { padding: 0.4rem 0.3rem; }
 }
 </style>

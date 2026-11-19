@@ -1,26 +1,35 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useResidentLunchesStore } from '@/stores/residentLunches'
 import { useConfigStore } from '@/stores/config'
+import { useToast } from '@/composables/useToast'
+import EmptyState from '@/components/EmptyState.vue'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
 
 const router = useRouter()
 const configStore = useConfigStore()
 const residentStore = useResidentLunchesStore()
+const toast = useToast()
 
 const {
   residentes,
   excluidosIds,
   cargandoResidentes,
   generando,
+  errorCarga,
   errorMsg,
+  warningMsg,
   exitoMsg,
   resultadoUltimo,
   totalResidentes,
   cantidadIncluidos,
   cantidadExcluidos,
 } = storeToRefs(residentStore)
+
+const ultimoErrorAccion = ref(null) // 'cargar' | 'generar' | null
+const ultimoPayload = ref(null)
 
 // ==========================================
 // CONFIGURACIÓN DE FECHAS
@@ -32,6 +41,14 @@ function aFechaISO(d) {
   return `${anio}-${mes}-${dia}`
 }
 
+function diaSiguienteDe(isoDateStr) {
+  if (!isoDateStr) return ''
+  const [y, m, d] = isoDateStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  dt.setDate(dt.getDate() + 1)
+  return aFechaISO(dt)
+}
+
 const hoyDate = new Date()
 const hoy = aFechaISO(hoyDate)
 
@@ -40,16 +57,118 @@ const mananaDate = new Date(hoyDate)
 mananaDate.setDate(hoyDate.getDate() + 1)
 const manana = aFechaISO(mananaDate)
 
+/**
+ * Calcula la fecha mínima válida en base a la hora actual y al horario de corte.
+ */
+function calcularFechaMinimaHabilitada() {
+  const ahora = new Date()
+  const [corteH, corteM] = (configStore.horarioCorte || '18:00').split(':').map(Number)
+  const limiteHoy = new Date(ahora)
+  limiteHoy.setHours(corteH, corteM, 0, 0)
+
+  // Si ya venció el corte de hoy, la fecha mínima para ordenar es pasado mañana
+  const dias = ahora >= limiteHoy ? 2 : 1
+  const minDate = new Date(ahora)
+  minDate.setDate(minDate.getDate() + dias)
+  return aFechaISO(minDate)
+}
+
+const fechaInicial = calcularFechaMinimaHabilitada()
 const modoRango = ref(false) // false = día único, true = rango
-const fechaUnica = ref(manana)
-const fechaDesde = ref(manana)
-const fechaHasta = ref(manana)
+const fechaUnica = ref(fechaInicial)
+const fechaDesde = ref(fechaInicial)
+const fechaHasta = ref(diaSiguienteDe(fechaInicial))
 
 // Buscador de residentes en la tabla
 const terminoBusqueda = ref('')
 
 // Modal de confirmación
 const modalConfirmarAbierto = ref(false)
+
+// ==========================================
+// REGLAS DE CORTE Y VALIDACIONES DE FECHA
+// ==========================================
+/**
+ * Verifica si una fecha dada ya superó su horario de corte del día anterior.
+ * Corte: día anterior a las horarioCorte (por defecto 18:00 hs).
+ */
+function fechaSuperoCorte(isoDateStr) {
+  if (!isoDateStr) return false
+  const [y, m, d] = isoDateStr.split('-').map(Number)
+  const targetDate = new Date(y, m - 1, d)
+
+  const [corteH, corteM] = (configStore.horarioCorte || '18:00').split(':').map(Number)
+  const limiteCorte = new Date(targetDate)
+  limiteCorte.setDate(limiteCorte.getDate() - 1)
+  limiteCorte.setHours(corteH, corteM, 0, 0)
+
+  return new Date() > limiteCorte
+}
+
+const fechaMinimaPermitida = computed(() => calcularFechaMinimaHabilitada())
+
+const fechaMinimaHasta = computed(() => {
+  if (fechaDesde.value) {
+    return diaSiguienteDe(fechaDesde.value)
+  }
+  return fechaMinimaPermitida.value
+})
+
+// Errores inline por campo de fecha
+const errorFechaUnica = computed(() => {
+  if (modoRango.value) return ''
+  if (!fechaUnica.value) return 'La fecha es obligatoria.'
+  if (fechaUnica.value < hoy) return 'No se pueden seleccionar fechas pasadas.'
+  if (fechaSuperoCorte(fechaUnica.value)) {
+    return `El horario de corte para el ${formatearFechaVisual(fechaUnica.value)} ya expiró (día anterior a las ${configStore.horarioCorte || '18:00'} hs).`
+  }
+  return ''
+})
+
+const errorFechaDesde = computed(() => {
+  if (!modoRango.value) return ''
+  if (!fechaDesde.value) return 'La fecha Desde es obligatoria.'
+  if (fechaDesde.value < hoy) return 'No se pueden seleccionar fechas pasadas.'
+  if (fechaSuperoCorte(fechaDesde.value)) {
+    return `El horario de corte para el ${formatearFechaVisual(fechaDesde.value)} ya expiró (día anterior a las ${configStore.horarioCorte || '18:00'} hs).`
+  }
+  return ''
+})
+
+const errorFechaHasta = computed(() => {
+  if (!modoRango.value) return ''
+  if (!fechaHasta.value) return 'La fecha Hasta es obligatoria.'
+  if (fechaHasta.value < hoy) return 'No se pueden seleccionar fechas pasadas.'
+  if (fechaSuperoCorte(fechaHasta.value)) {
+    return `El horario de corte para el ${formatearFechaVisual(fechaHasta.value)} ya expiró (día anterior a las ${configStore.horarioCorte || '18:00'} hs).`
+  }
+  if (fechaHasta.value < fechaDesde.value) {
+    return 'La fecha Hasta no puede ser anterior a la fecha Desde.'
+  }
+  if (fechaHasta.value === fechaDesde.value) {
+    return 'En modo rango, la fecha Desde debe ser menor a la fecha Hasta (para un solo día utilizá la opción "Día Único").'
+  }
+  return ''
+})
+
+const errorGlobalFechas = computed(() => {
+  if (!modoRango.value) return errorFechaUnica.value
+  return errorFechaDesde.value || errorFechaHasta.value
+})
+
+// Control de cambio de modo de fechas
+function setModoRango(activar) {
+  modoRango.value = activar
+  if (activar && fechaHasta.value <= fechaDesde.value) {
+    fechaHasta.value = diaSiguienteDe(fechaDesde.value)
+  }
+}
+
+watch(fechaDesde, (nuevaDesde) => {
+  if (modoRango.value && nuevaDesde && fechaHasta.value <= nuevaDesde) {
+    fechaHasta.value = diaSiguienteDe(nuevaDesde)
+  }
+})
 
 // ==========================================
 // HELPERS
@@ -78,11 +197,6 @@ function getMenuBadgeClass(menu) {
 // ==========================================
 // ATAJOS RÁPIDOS DE FECHA
 // ==========================================
-function setFechaHoy() {
-  modoRango.value = false
-  fechaUnica.value = hoy
-}
-
 function setFechaManana() {
   modoRango.value = false
   fechaUnica.value = manana
@@ -90,17 +204,17 @@ function setFechaManana() {
 
 function setEstaSemana() {
   modoRango.value = true
+  const minHabilitada = calcularFechaMinimaHabilitada()
   const actual = new Date()
-  const dayOfWeek = actual.getDay() // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
-  // Días que restan hasta el domingo de esta semana (0 si hoy es domingo)
+  const dayOfWeek = actual.getDay() // 0 = Domingo
   const diasHastaDomingo = dayOfWeek === 0 ? 0 : 7 - dayOfWeek
 
   const finSemana = new Date(actual)
   finSemana.setDate(actual.getDate() + diasHastaDomingo)
+  const finSemanaISO = aFechaISO(finSemana)
 
-  // Desde el día actual (hoy) hasta el último día de esta semana (los que restan)
-  fechaDesde.value = aFechaISO(actual)
-  fechaHasta.value = aFechaISO(finSemana)
+  fechaDesde.value = minHabilitada
+  fechaHasta.value = finSemanaISO > minHabilitada ? finSemanaISO : diaSiguienteDe(minHabilitada)
 }
 
 function setProximaSemana() {
@@ -147,8 +261,8 @@ const descripcionFechas = computed(() => {
 function abrirConfirmacion() {
   residentStore.limpiarMensajes()
 
-  if (modoRango.value && fechaDesde.value > fechaHasta.value) {
-    residentStore.errorMsg = 'La fecha desde no puede ser posterior a la fecha hasta.'
+  if (errorGlobalFechas.value) {
+    residentStore.errorMsg = errorGlobalFechas.value
     return
   }
 
@@ -164,6 +278,14 @@ function cerrarConfirmacion() {
   modalConfirmarAbierto.value = false
 }
 
+async function cargarListadoResidentes() {
+  ultimoErrorAccion.value = null
+  const ok = await residentStore.cargarResidentes()
+  if (!ok) {
+    ultimoErrorAccion.value = 'cargar'
+  }
+}
+
 async function ejecutarGeneracion() {
   cerrarConfirmacion()
 
@@ -171,11 +293,43 @@ async function ejecutarGeneracion() {
     ? { fecha_desde: fechaDesde.value, fecha_hasta: fechaHasta.value }
     : { fecha: fechaUnica.value }
 
-  await residentStore.generarAlmuerzos(payload)
+  ultimoPayload.value = payload
+  ultimoErrorAccion.value = null
+
+  const res = await residentStore.generarAlmuerzos(payload)
+  if (res.success) {
+    if (res.zeroGenerated) {
+      toast.warning(warningMsg.value)
+    } else {
+      toast.success(exitoMsg.value)
+    }
+  } else {
+    ultimoErrorAccion.value = 'generar'
+  }
+}
+
+async function reintentarUltimaOperacion() {
+  if (ultimoErrorAccion.value === 'cargar') {
+    await cargarListadoResidentes()
+  } else if (ultimoErrorAccion.value === 'generar' && ultimoPayload.value) {
+    ultimoErrorAccion.value = null
+    const res = await residentStore.generarAlmuerzos(ultimoPayload.value)
+    if (res.success) {
+      if (res.zeroGenerated) {
+        toast.warning(warningMsg.value)
+      } else {
+        toast.success(exitoMsg.value)
+      }
+    } else {
+      ultimoErrorAccion.value = 'generar'
+    }
+  }
 }
 
 function reiniciarProceso() {
   residentStore.limpiarResultado()
+  ultimoErrorAccion.value = null
+  ultimoPayload.value = null
   terminoBusqueda.value = ''
 }
 
@@ -187,7 +341,7 @@ function irAAutorizaciones() {
 // CICLO DE VIDA
 // ==========================================
 onMounted(async () => {
-  await residentStore.cargarResidentes()
+  await cargarListadoResidentes()
 })
 </script>
 
@@ -209,25 +363,59 @@ onMounted(async () => {
     </div>
 
     <!-- ALERTAS GLOBALES -->
-    <div v-if="exitoMsg" class="alert-success">
+    <div v-if="exitoMsg" class="alert-success" role="status" aria-live="polite">
       <span>{{ exitoMsg }}</span>
       <button class="btn-close-alert" @click="residentStore.limpiarMensajes" aria-label="Cerrar">×</button>
     </div>
 
-    <div v-if="errorMsg" class="alert-error">
-      <span>{{ errorMsg }}</span>
+    <div v-if="warningMsg" class="alert-warning" role="alert">
+      <span>⚠️ {{ warningMsg }}</span>
       <button class="btn-close-alert" @click="residentStore.limpiarMensajes" aria-label="Cerrar">×</button>
     </div>
 
+    <div v-if="errorMsg" class="alert-error" role="alert">
+      <span>{{ errorMsg }}</span>
+      <div class="alert-actions">
+        <button
+          v-if="ultimoErrorAccion"
+          type="button"
+          class="btn-retry-alert"
+          :disabled="cargandoResidentes || generando"
+          @click="reintentarUltimaOperacion"
+        >
+          ↻ Reintentar
+        </button>
+        <button class="btn-close-alert" @click="residentStore.limpiarMensajes" aria-label="Cerrar">×</button>
+      </div>
+    </div>
+
     <!-- ========================================== -->
-    <!-- RESULTADO DE GENERACIÓN EXITOSA (RESUMEN)  -->
+    <!-- RESULTADO DE GENERACIÓN (RESUMEN)          -->
     <!-- ========================================== -->
-    <div v-if="resultadoUltimo" class="result-card">
+    <div
+      v-if="resultadoUltimo"
+      class="result-card"
+      :class="{ 'result-card--warning': (resultadoUltimo.generados ?? 0) === 0 }"
+    >
       <div class="result-header">
-        <div class="result-icon-box">✓</div>
+        <div
+          class="result-icon-box"
+          :class="{ 'result-icon-box--warning': (resultadoUltimo.generados ?? 0) === 0 }"
+        >
+          {{ (resultadoUltimo.generados ?? 0) === 0 ? '!' : '✓' }}
+        </div>
         <div>
-          <h2>Operación Completada</h2>
-          <p>
+          <h2>
+            {{
+              (resultadoUltimo.generados ?? 0) === 0
+                ? 'Sin nuevos almuerzos generados'
+                : 'Operación Completada'
+            }}
+          </h2>
+          <p v-if="(resultadoUltimo.generados ?? 0) === 0">
+            No se generaron almuerzos nuevos para <strong>{{ descripcionFechas }}</strong> (todos los residentes seleccionados fueron omitidos).
+          </p>
+          <p v-else>
             Almuerzos autorizados procesados para <strong>{{ descripcionFechas }}</strong>
           </p>
         </div>
@@ -327,7 +515,7 @@ onMounted(async () => {
             type="button"
             class="toggle-btn"
             :class="{ active: !modoRango }"
-            @click="modoRango = false"
+            @click="setModoRango(false)"
           >
             Día Único
           </button>
@@ -335,7 +523,7 @@ onMounted(async () => {
             type="button"
             class="toggle-btn"
             :class="{ active: modoRango }"
-            @click="modoRango = true"
+            @click="setModoRango(true)"
           >
             Rango de Fechas
           </button>
@@ -349,9 +537,13 @@ onMounted(async () => {
               id="fecha-unica"
               type="date"
               v-model="fechaUnica"
-              :min="hoy"
+              :min="fechaMinimaPermitida"
+              :class="{ 'input-error': Boolean(errorFechaUnica) }"
               required
             />
+            <span v-if="errorFechaUnica" class="field-error-msg">
+              ⚠️ {{ errorFechaUnica }}
+            </span>
           </div>
 
           <!-- Campos Rango -->
@@ -362,9 +554,13 @@ onMounted(async () => {
                 id="fecha-desde"
                 type="date"
                 v-model="fechaDesde"
-                :min="hoy"
+                :min="fechaMinimaPermitida"
+                :class="{ 'input-error': Boolean(errorFechaDesde) }"
                 required
               />
+              <span v-if="errorFechaDesde" class="field-error-msg">
+                ⚠️ {{ errorFechaDesde }}
+              </span>
             </div>
             <div class="field">
               <label for="fecha-hasta">Fecha Hasta</label>
@@ -372,9 +568,13 @@ onMounted(async () => {
                 id="fecha-hasta"
                 type="date"
                 v-model="fechaHasta"
-                :min="fechaDesde || hoy"
+                :min="fechaMinimaHasta"
+                :class="{ 'input-error': Boolean(errorFechaHasta) }"
                 required
               />
+              <span v-if="errorFechaHasta" class="field-error-msg">
+                ⚠️ {{ errorFechaHasta }}
+              </span>
             </div>
           </template>
 
@@ -382,7 +582,6 @@ onMounted(async () => {
           <div class="shortcuts-box">
             <label>Atajos Rápidos:</label>
             <div class="shortcuts-buttons">
-              <button type="button" class="btn-chip" @click="setFechaHoy">Hoy</button>
               <button type="button" class="btn-chip" @click="setFechaManana">Mañana</button>
               <button type="button" class="btn-chip" @click="setEstaSemana">Esta semana</button>
               <button type="button" class="btn-chip" @click="setProximaSemana">Próx. semana</button>
@@ -421,16 +620,30 @@ onMounted(async () => {
 
         <!-- BARRA DE BÚSQUEDA Y ACCIONES MASIVAS -->
         <div class="residents-toolbar">
-          <div class="search-box">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input
-              type="text"
-              v-model="terminoBusqueda"
-              placeholder="Buscar por apellido, nombre o DNI..."
-            />
+          <div class="search-wrapper">
+            <div class="search-box">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="text"
+                v-model="terminoBusqueda"
+                placeholder="Buscar por apellido, nombre o DNI..."
+              />
+              <button
+                v-if="terminoBusqueda"
+                type="button"
+                class="btn-clear-search"
+                aria-label="Limpiar búsqueda"
+                @click="terminoBusqueda = ''"
+              >
+                ×
+              </button>
+            </div>
+            <span v-if="terminoBusqueda.trim() && residentes.length > 0" class="search-count">
+              Mostrando {{ residentesFiltrados.length }} de {{ totalResidentes }}
+            </span>
           </div>
 
           <div class="bulk-actions">
@@ -456,16 +669,40 @@ onMounted(async () => {
 
         <!-- ESTADO DE CARGA RESIDENTES -->
         <div v-if="cargandoResidentes" class="state-box">
-          <div class="spinner"></div>
-          <p>Cargando personal de residencia médica...</p>
+          <LoadingSpinner text="Cargando personal de residencia médica..." />
         </div>
 
+        <!-- ESTADO ERROR DE CARGA -->
+        <EmptyState
+          v-else-if="errorCarga"
+          icon="⚠️"
+          title="No se pudo cargar el personal residente"
+          :subtitle="errorMsg || 'Ocurrió un problema de conexión con el servidor.'"
+        >
+          <button type="button" class="btn-secondary" @click="cargarListadoResidentes">
+            ↻ Reintentar carga
+          </button>
+        </EmptyState>
+
         <!-- ESTADO VACÍO RESIDENTES -->
-        <div v-else-if="residentes.length === 0" class="state-box">
-          <span class="empty-icon">🩺</span>
-          <h3>No hay residentes activos registrados</h3>
-          <p>Para generar almuerzos, primero deben existir personas registradas con el tipo de personal "Residente".</p>
-        </div>
+        <EmptyState
+          v-else-if="residentes.length === 0"
+          icon="🩺"
+          title="No hay residentes activos registrados"
+          subtitle="Para generar almuerzos, primero deben existir personas registradas con el tipo de personal 'Residente'."
+        />
+
+        <!-- ESTADO VACÍO POR BÚSQUEDA SIN COINCIDENCIAS -->
+        <EmptyState
+          v-else-if="residentesFiltrados.length === 0"
+          icon="🔍"
+          title="Sin coincidencias"
+          :subtitle="`No se encontraron residentes para la búsqueda '${terminoBusqueda.trim()}'.`"
+        >
+          <button type="button" class="btn-secondary" @click="terminoBusqueda = ''">
+            Limpiar búsqueda
+          </button>
+        </EmptyState>
 
         <!-- TABLA DE RESIDENTES -->
         <div v-else class="table-container">
@@ -524,7 +761,7 @@ onMounted(async () => {
           </div>
           <button
             class="btn-generate"
-            :disabled="generando || cantidadIncluidos === 0"
+            :disabled="generando || Boolean(errorGlobalFechas) || cantidadIncluidos === 0"
             @click="abrirConfirmacion"
           >
             <span class="icon">🍱</span>
@@ -632,10 +869,12 @@ onMounted(async () => {
    ALERTAS
    ========================================== */
 .alert-success,
+.alert-warning,
 .alert-error {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   padding: 0.85rem 1.15rem;
   border-radius: 8px;
   font-size: 0.92rem;
@@ -648,10 +887,44 @@ onMounted(async () => {
   border: 1px solid #bbf7d0;
 }
 
+.alert-warning {
+  background-color: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
 .alert-error {
   background-color: #fef2f2;
   color: #b91c1c;
   border: 1px solid #fecaca;
+}
+
+.alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.btn-retry-alert {
+  background: #ffffff;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.btn-retry-alert:hover:not(:disabled) {
+  background-color: #fee2e2;
+}
+
+.btn-retry-alert:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-close-alert {
@@ -849,6 +1122,19 @@ onMounted(async () => {
   border-color: #14463f;
 }
 
+.field input[type="date"].input-error {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+}
+
+.field-error-msg {
+  font-size: 0.8rem;
+  color: #dc2626;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.2rem;
+}
+
 .shortcuts-box {
   display: flex;
   flex-direction: column;
@@ -905,6 +1191,14 @@ onMounted(async () => {
   padding: 0.25rem 0;
 }
 
+.search-wrapper {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  flex: 1;
+}
+
 .search-box {
   display: flex;
   align-items: center;
@@ -916,6 +1210,26 @@ onMounted(async () => {
   min-width: 280px;
   max-width: 360px;
   width: 100%;
+}
+
+.btn-clear-search {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+
+.btn-clear-search:hover {
+  color: #0f172a;
+}
+
+.search-count {
+  font-size: 0.82rem;
+  color: #64748b;
+  font-weight: 500;
 }
 
 .search-box svg {
@@ -1115,6 +1429,10 @@ onMounted(async () => {
   gap: 1.5rem;
 }
 
+.result-card--warning {
+  border-color: #fde68a;
+}
+
 .result-header {
   display: flex;
   align-items: center;
@@ -1133,6 +1451,11 @@ onMounted(async () => {
   font-size: 1.6rem;
   font-weight: 700;
   flex-shrink: 0;
+}
+
+.result-icon-box--warning {
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .result-header h2 {

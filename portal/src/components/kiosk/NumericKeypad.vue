@@ -42,4 +42,8 @@ const DIGITOS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
   font-size: 1.2rem;
 }
 .buscar:disabled { background: #a9c3c0; cursor: not-allowed; }
+@media (max-height: 850px) and (min-width: 768px) {   /* tablet/notebook horizontal */
+  .tecla { min-height: 52px; }
+  .teclado { gap: 0.5rem; }
+}
 </style>

@@ -21,6 +21,7 @@ const {
   cargandoDetalle,
   guardando,
   rechazando,
+  exportandoCsv,
   errorMsg,
   exitoMsg,
   vistaModo,
@@ -558,14 +559,34 @@ onMounted(async () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          class="btn-refresh"
-          @click="authzStore.cargarPedidos(page)"
-          title="Recargar pedidos"
-        >
-          🔄 Actualizar
-        </button>
+        <div class="orders-header-actions">
+          <button
+            type="button"
+            class="btn-export-csv"
+            :disabled="exportandoCsv || cargandoPedidos"
+            @click="authzStore.exportarPersonasCSV"
+            title="Descargar CSV con detalle nominado de personas autorizadas del período"
+          >
+            ⬇ CSV Personas
+          </button>
+          <button
+            type="button"
+            class="btn-export-csv"
+            :disabled="exportandoCsv || cargandoPedidos"
+            @click="authzStore.exportarTotalesCSV"
+            title="Descargar CSV con totales pedidos y autorizados por sector"
+          >
+            ⬇ CSV Totales
+          </button>
+          <button
+            type="button"
+            class="btn-refresh"
+            @click="authzStore.cargarPedidos(page)"
+            title="Recargar pedidos"
+          >
+            🔄 Actualizar
+          </button>
+        </div>
       </div>
 
       <!-- ESTADO: CARGANDO -->
@@ -753,6 +774,17 @@ onMounted(async () => {
                 <p>Motivo: {{ pedidoSeleccionado.motivo_rechazo || 'Sin motivo registrado.' }}</p>
               </div>
             </div>
+            <div
+              v-else-if="pedidoSeleccionado.estado === 'autorizado' && getSectorNombre(pedidoSeleccionado).toLowerCase() === 'residentes'"
+              class="alert-banner alert-info-residentes"
+              style="margin-bottom: 1rem;"
+            >
+              <span class="alert-icon">🩺</span>
+              <div class="alert-body">
+                <strong>Pedido de Almuerzos de Residentes (Preautorizado)</strong>
+                <p>Este pedido se generó automáticamente autorizado. Podés desautorizar o rehabilitar comensales individuales mientras no se hayan entregado sus comidas.</p>
+              </div>
+            </div>
 
             <!-- KPIS DE AUTORIZACIÓN -->
             <div class="auth-kpis-bar">
@@ -934,7 +966,7 @@ onMounted(async () => {
             @click="confirmarGuardarAutorizacion"
           >
             <span v-if="guardando" class="spinner-sm"></span>
-            <span v-else>Guardar Autorización</span>
+            <span v-else>{{ pedidoSeleccionado?.estado === 'autorizado' ? 'Guardar Cambios' : 'Guardar Autorización' }}</span>
           </button>
         </div>
       </div>
@@ -1097,6 +1129,12 @@ onMounted(async () => {
   background-color: #fef2f2;
   border-left: 4px solid #ef4444;
   color: #991b1b;
+}
+
+.alert-info-residentes {
+  background-color: #f0f9ff;
+  border-left: 4px solid #0284c7;
+  color: #0c4a6e;
 }
 
 .alert-icon {
@@ -2186,6 +2224,38 @@ input:disabled + .slider {
   background-color: #ffffff;
 }
 
+.orders-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.btn-export-csv {
+  background-color: #f0fdf4;
+  border: 1px solid #14463f;
+  color: #14463f;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.375rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all 0.15s ease;
+}
+
+.btn-export-csv:hover:not(:disabled) {
+  background-color: #14463f;
+  color: #ffffff;
+}
+
+.btn-export-csv:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ==========================================
    RESPONSIVE DESIGN (< 767px, 768px-1024px)
    ========================================== */
@@ -2276,6 +2346,12 @@ input:disabled + .slider {
     gap: 0.75rem;
   }
 
+  .orders-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-export-csv,
   .btn-refresh {
     width: 100%;
     min-height: 44px;

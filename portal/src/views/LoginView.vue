@@ -353,7 +353,7 @@ onMounted(() => {
   background: #ffffff;
   color: #1e2d29;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   box-sizing: border-box;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
