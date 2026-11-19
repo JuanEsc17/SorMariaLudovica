@@ -11,7 +11,7 @@ class RegistroOperacion(BaseModel):
 
     __tablename__ = "registro_operaciones"
 
-    id: Mapped[int] = mapped_column("id_operacion", primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
     # Usuario que realizó la operación
     usuario_id: Mapped[int] = mapped_column(
