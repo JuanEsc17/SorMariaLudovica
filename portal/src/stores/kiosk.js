@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { apiClient, ApiError } from '@/services/apiClient'
 import { validarDni, validarNombre, DNI_MAX } from '@/utils/validaciones'
 export const useKioskStore = defineStore('kiosk', () => {
@@ -67,6 +67,14 @@ export const useKioskStore = defineStore('kiosk', () => {
         seleccionadas.value.length > 0 && responsableValido.value && !enviando.value
     )
 
+    // Si se modifica lo que se busca (⌫, dígitos, teclado, pegar), el resultado
+    // anterior ya no corresponde a lo escrito: se borran las tarjetas,
+    // el "no se encontraron" y el error. Hay que volver a tocar Buscar.
+    watch(texto, () => {
+        resultados.value = []
+        busquedaHecha.value = false
+        errorBusqueda.value = ''
+    })
 
     // ==========================================
     // ACCIONES (ACTIONS)
