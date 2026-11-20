@@ -195,9 +195,7 @@ function volverAAutomatica() {
                   @input="alEscribir"
                   @keyup.enter="kiosk.buscar()"
                 />
-                <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" id="busqueda-error" class="error" role="alert">
-                  ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
-                </p>
+
 
                   <NumericKeypad
                     v-if="kiosk.modoBusqueda === 'dni'"
@@ -223,10 +221,14 @@ function volverAAutomatica() {
                     Seleccionar todos ({{ kiosk.resultados.length }})
                   </button>
                 </template>
-
+              <p v-if="kiosk.validacion.error || kiosk.errorBusqueda" id="busqueda-error" class="error" role="alert">
+                  ⚠ {{ kiosk.validacion.error || kiosk.errorBusqueda }}
+              </p>
               <p v-if="kiosk.buscando">Buscando…</p>
               <p v-else-if="kiosk.busquedaHecha && !kiosk.resultados.length">
-                No se encontraron personas con comidas autorizadas hoy.
+                {{ modoRetiro === 'sector'
+                    ? `No hay personas con ${kiosk.comida} pendiente en este sector.`
+                    : 'No se encontraron personas con comidas autorizadas hoy.' }}
               </p>
 
                 <PersonCard
