@@ -6,7 +6,8 @@ from src.web.decorators.auth import api_permiso_requerido
 bp = Blueprint('menu', __name__)
 url_prefix = "/api/menu-types"
 
-@bp.route('/')
+@bp.route('', strict_slashes=False)
+@bp.route('/', strict_slashes=False)
 @api_permiso_requerido("menu_type_index")
 def api_menu_types():
     """

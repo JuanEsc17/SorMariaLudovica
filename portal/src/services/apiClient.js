@@ -1,5 +1,9 @@
 /**
  * Cliente HTTP centralizado para consumir la API de Flask.
+ * 
+ * - Toma la URL base desde la variable de entorno `VITE_API_URL`.
+ * - Agrega automáticamente el token Bearer en el header Authorization si existe.
+ * - Centraliza el manejo de errores HTTP y respuestas JSON.
  */
 
 import { useToast } from '@/composables/useToast'
@@ -80,7 +84,10 @@ async function request(endpoint, options = {}) {
   if (!response.ok) {
     const errorMsg = extraerMensajeDeError(responseData, response.status)
 
-    if (response.status === 401) {
+    // Solo si el endpoint de verificación de usuario (/auth/me) falla con 401,
+    // significa que el token realmente venció o es inválido en el servidor,
+    // por lo que limpiamos la sesión y notificamos.
+    if (response.status === 401 && endpoint.includes('/auth/me')) {
       localStorage.removeItem('auth_token')
       localStorage.removeItem('auth_user')
       window.dispatchEvent(new CustomEvent('auth:unauthorized'))

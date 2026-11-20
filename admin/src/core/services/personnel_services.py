@@ -6,7 +6,7 @@ from ...core.models.DetallePedido import DetallePedido
 from ...core.models.Entrega import Entrega
 from ...core.models.Sector import Sector
 from ...core.validators.personnel_validators import check_personnel_history, validate_personnel_data
-from sqlalchemy import or_, select, desc, asc
+from sqlalchemy import or_, and_, select, desc, asc, func
 from flask import current_app
 
 def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tuple[List[Personal], int]:
@@ -40,12 +40,40 @@ def list_all_personnel(filters: dict[str, Any], current_user: Any = None) -> tup
 
     # Filtros dinámicos de búsqueda.
     if filters.get("q"):
-        termino = f"%{filters['q']}%"
+        raw_q = str(filters["q"]).strip()
+        termino = f"%{raw_q}%"
+
+        # Detectar si la base de datos es PostgreSQL para usar unaccent
+        is_postgres = False
+        try:
+            is_postgres = db.session.bind and db.session.bind.dialect.name == "postgresql"
+        except Exception:
+            pass
+
+        unacc = (lambda col: func.unaccent(col)) if is_postgres else (lambda col: col)
+
+        # Soportar búsqueda por nombre completo ("Nombre Apellido" o "Apellido Nombre")
+        nombre_completo_1 = func.concat(Personal.nombre, " ", Personal.apellido)
+        nombre_completo_2 = func.concat(Personal.apellido, " ", Personal.nombre)
+
+        palabras = raw_q.split()
+        condiciones_palabras = [
+            or_(
+                Personal.dni.ilike(f"%{p}%"),
+                unacc(Personal.nombre).ilike(unacc(f"%{p}%")),
+                unacc(Personal.apellido).ilike(unacc(f"%{p}%")),
+            )
+            for p in palabras
+        ]
+
         query = query.where(
             or_(
                 Personal.dni.ilike(termino),
-                Personal.nombre.ilike(termino),
-                Personal.apellido.ilike(termino)
+                unacc(Personal.nombre).ilike(unacc(termino)),
+                unacc(Personal.apellido).ilike(unacc(termino)),
+                unacc(nombre_completo_1).ilike(unacc(termino)),
+                unacc(nombre_completo_2).ilike(unacc(termino)),
+                and_(*condiciones_palabras) if len(condiciones_palabras) > 1 else False
             )
         )
 
