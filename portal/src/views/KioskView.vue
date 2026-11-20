@@ -145,19 +145,20 @@ function volverAAutomatica() {
         <button class="btn-salir" @click="cerrarSesion">Cerrar sesión</button>
       </div>
     </header>
-    <div class="modos pestanas">
-      <button class="btn-modo" :class="{ activo: vista === 'entrega' }" @click="vista = 'entrega'">Entrega</button>
-      <button class="btn-modo" :class="{ activo: vista === 'resumen' }" @click="verResumen">Resumen del día</button>
-    </div>
+
+    <nav class="modos pestanas" aria-label="Secciones del kiosco">
+      <button class="btn-modo" :class="{ activo: vista === 'entrega' }" :aria-pressed="vista === 'entrega'" @click="vista = 'entrega'">Entrega</button>
+      <button class="btn-modo" :class="{ activo: vista === 'resumen' }" :aria-pressed="vista === 'resumen'" @click="verResumen">Resumen del día</button>
+    </nav>
     <main class="kiosco-main">
       <template v-if="vista === 'entrega'">          <!-- abre la pestaña Entrega -->
         <div class="barra">
         <MealSelector :model-value="kiosk.comida" @update:model-value="kiosk.cambiarComida" />
         <div class="selector-retiro" role="group" aria-label="Tipo de retiro">
-          <button class="btn-retiro" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
+          <button class="btn-retiro" :aria-pressed="modoRetiro === 'individual'" :class="{ activo: modoRetiro === 'individual' }" @click="irAModoIndividual">
             👤 Persona individual
           </button>
-          <button class="btn-retiro" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
+          <button class="btn-retiro" :aria-pressed="modoRetiro === 'sector'" :class="{ activo: modoRetiro === 'sector' }" @click="irAModoSector">
             👥 Grupo por sector
           </button>
         </div>
@@ -174,9 +175,9 @@ function volverAAutomatica() {
         <section class="panel">
           <template v-if="modoRetiro === 'individual'">
             <div class="modos">
-              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
+              <button class="btn-modo" :aria-pressed="kiosk.modoBusqueda === 'dni'" :class="{ activo: kiosk.modoBusqueda === 'dni' }"
                       @click="kiosk.cambiarModo('dni')">Buscar por DNI</button>
-              <button class="btn-modo" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
+              <button class="btn-modo" :aria-pressed="kiosk.modoBusqueda === 'nombre'" :class="{ activo: kiosk.modoBusqueda === 'nombre' }"
                       @click="kiosk.cambiarModo('nombre')">Buscar por nombre</button>
               </div>
                 <label for="busqueda" class="etiqueta">
@@ -213,7 +214,8 @@ function volverAAutomatica() {
                   <p class="ayuda">Elegí el sector. Se listan las personas con {{ kiosk.comida }} pendiente.</p>
                   <div class="sectores">
                     <button v-for="s in kiosk.sectores" :key="s.id" class="btn-modo"
-                            :class="{ activo: kiosk.sectorId === s.id }" @click="kiosk.buscarPorSector(s.id)">
+                      :aria-pressed="kiosk.sectorId === s.id"      
+                      :class="{ activo: kiosk.sectorId === s.id }" @click="kiosk.buscarPorSector(s.id)">
                       {{ s.nombre }}
                     </button>
                   </div>
