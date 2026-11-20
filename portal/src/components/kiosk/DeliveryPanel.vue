@@ -80,7 +80,7 @@ async function confirmar() {
                   @click="kiosk.elegirResponsablePersona(i.persona.id)">
             {{ i.persona.apellido }}, {{ i.persona.nombre }}
           </button>
-          <button class="btn-opcion" :class="{ activo: kiosk.responsable.tipo === 'tercero' }"
+          <button class="btn-opcion" :aria-pressed="kiosk.responsable.tipo === 'tercero'" :class="{ activo: kiosk.responsable.tipo === 'tercero' }"
                   @click="kiosk.elegirResponsableTercero()">Un tercero</button>
         </div>
 

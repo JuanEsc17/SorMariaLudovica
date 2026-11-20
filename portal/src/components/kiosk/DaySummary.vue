@@ -14,6 +14,7 @@ const emit = defineEmits(['reintentar'])
       <button class="btn-reintentar" @click="emit('reintentar')">Reintentar</button>
     </div>
     <p v-else-if="!resumen">Cargando…</p>
+    <p v-else-if="!resumen.por_comida?.length" class="vacio">No hay comidas autorizadas para hoy.</p>
     <template v-else>
       <p class="totales">
         Autorizadas: <strong>{{ resumen.total_autorizadas }}</strong> ·
@@ -97,4 +98,5 @@ h2 {
 }
 .totales { margin-bottom: 1rem; }
 th { font-weight: 700; }
+.vacio { color: #666; }
 </style>
