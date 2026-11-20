@@ -439,5 +439,6 @@ function volverAAutomatica() {
   .panel { padding: 0.75rem; }
   .sectores { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
+.titulo { font-size: 1.3rem; margin: 0; font-weight: 700; }
 .pestanas { margin-bottom: 1rem; }   /* separa Entrega/Resumen de la barra de comidas */
 </style>

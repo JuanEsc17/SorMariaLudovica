@@ -90,4 +90,11 @@ th, td {
   table { font-size: 0.95rem; }
   th, td { padding: 0.4rem 0.3rem; }
 }
+h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+}
+.totales { margin-bottom: 1rem; }
+th { font-weight: 700; }
 </style>

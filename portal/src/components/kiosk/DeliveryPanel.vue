@@ -280,4 +280,15 @@ async function confirmar() {
   .resumen th, .resumen td { padding: 0.4rem 0.3rem; overflow-wrap: anywhere; }
   .opciones .btn-opcion { flex: 1 1 100%; }
 }
+h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-transform: capitalize;   /* "Retiro: Desayuno" */
+}
+h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+.resumen th { font-weight: 700; }
 </style>
