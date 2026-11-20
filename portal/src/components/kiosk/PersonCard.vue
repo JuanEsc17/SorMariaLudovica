@@ -16,7 +16,7 @@ const COMIDAS = [
 ]
 // Cada estado tiene color (clase), ícono y texto: se entiende aunque no se vean los colores.
 const ESTADOS = {
-  pendiente: { texto: 'Autorizada', icono: '✓', clase: 'estado-pendiente' },
+  pendiente: { texto: 'Pendiente', icono: '✓', clase: 'estado-pendiente'},
   entregada: { texto: 'Entregada', icono: '●', clase: 'estado-entregada' },
   no_autorizada: { texto: 'No autorizada', icono: '✕', clase: 'estado-no' },
 }
