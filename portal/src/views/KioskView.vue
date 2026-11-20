@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClock } from '@/composables/useClock'
 
+import { apiClient } from '@/services/apiClient'
 import { useConfigStore } from '@/stores/config'
 import { useKioskStore } from '@/stores/kiosk'
 
@@ -57,8 +58,18 @@ watch(() => kiosk.mensajeExito, (msg) => {
 })
 onUnmounted(() => clearTimeout(timerExito))
 
-onMounted(() => {
+onMounted(async () => {
   kiosk.reiniciar()        // cada vez que se entra al kiosco arranca sin datos ni errores viejos
+  // Valida el token contra la API (GET /api/auth/me). Si venció, apiClient dispara
+  // 'auth:unauthorized' y sesionVencida() lleva al login conservando /comedor.
+  try {
+    // silent: si no hay conexión no muestra toast; el banner de conexión ya avisa.
+    await apiClient.get('/auth/me', { silent: true })
+  } catch (err) {
+    // 401: token vencido → apiClient ya disparó 'auth:unauthorized' y sesionVencida() lleva al login.
+    // Otro error (red, 500): la sesión sigue; se intenta cargar igual.
+    if (err.status === 401) return
+  }
   kiosk.cargarRecientes()
 })
 //si cambia la comida a mano o por horario recargar las entregas de ese turno
