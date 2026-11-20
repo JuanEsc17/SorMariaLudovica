@@ -36,4 +36,9 @@ ul {
 .vacio { 
     color: #666; 
 }
+h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+}
 </style>

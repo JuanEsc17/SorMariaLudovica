@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useKioskStore } from '@/stores/kiosk'
+import { DNI_MIN, DNI_MAX } from '@/utils/validaciones'
 
 defineProps({ conectado: { type: Boolean, default: true } })
 const kiosk = useKioskStore()
@@ -14,13 +15,38 @@ watch(() => kiosk.seleccionadas.length, (n) => {
 
 function nombreResponsable() {
   const r = kiosk.responsable
+  if (r.tipo === 'tercero') return `${r.tercero.apellido}, ${r.tercero.nombre} (tercero, DNI ${r.tercero.dni})`
   if (!kiosk.requiereResponsable) {
     const p = kiosk.seleccionadas[0]?.persona
     return p ? `${p.apellido}, ${p.nombre}` : ''
   }
-  if (r.tipo === 'tercero') return `${r.tercero.apellido}, ${r.tercero.nombre} (tercero, DNI ${r.tercero.dni})`
   const item = kiosk.seleccionadas.find((i) => i.persona.id === r.personaId)
   return item ? `${item.persona.apellido}, ${item.persona.nombre}` : ''
+}
+
+function esResponsable(personaId) {
+  const r = kiosk.responsable
+  if (r.tipo === 'persona') return r.personaId === personaId
+  return !kiosk.requiereResponsable && r.tipo !== 'tercero'
+}
+// Campos del tercero que el usuario ya dejó (blur): recién ahí se avisa si están incompletos.
+const tocado = ref({ dni: false, nombre: false, apellido: false })
+
+// Cada vez que se elige otro responsable, se empieza de cero.
+watch(() => kiosk.responsable.tipo, () => {
+  tocado.value = { dni: false, nombre: false, apellido: false }
+})
+
+// Mensaje de error de un campo del tercero:
+// - formato inválido (letras, demasiado largo): al instante, viene del store
+// - incompleto o vacío: solo después de salir del campo
+function errorTercero(campo) {
+  const valor = kiosk.responsable.tercero[campo].trim()
+  if (kiosk.erroresTercero[campo]) return kiosk.erroresTercero[campo]
+  if (!tocado.value[campo]) return ''
+  if (campo === 'dni' && valor.length < DNI_MIN) return `El DNI debe tener ${DNI_MIN} u ${DNI_MAX} dígitos.`
+  if (campo !== 'dni' && !valor) return `Ingresá el ${campo} de quien retira.`
+  return ''
 }
 
 async function confirmar() {
@@ -45,30 +71,47 @@ async function confirmar() {
         </li>
       </ul>
 
-      <div v-if="kiosk.requiereResponsable" class="responsable">
+      <div class="responsable">
         <h3>¿Quién retira?</h3>
         <div class="opciones">
           <button v-for="i in kiosk.seleccionadas" :key="i.persona.id" class="btn-opcion"
-                  :class="{ activo: kiosk.responsable.tipo === 'persona' && kiosk.responsable.personaId === i.persona.id }"
+                  :class="{ activo: esResponsable(i.persona.id) }"
+                  :aria-pressed="esResponsable(i.persona.id)"
                   @click="kiosk.elegirResponsablePersona(i.persona.id)">
             {{ i.persona.apellido }}, {{ i.persona.nombre }}
           </button>
-          <button class="btn-opcion" :class="{ activo: kiosk.responsable.tipo === 'tercero' }"
+          <button class="btn-opcion" :aria-pressed="kiosk.responsable.tipo === 'tercero'" :class="{ activo: kiosk.responsable.tipo === 'tercero' }"
                   @click="kiosk.elegirResponsableTercero()">Un tercero</button>
         </div>
 
         <div v-if="kiosk.responsable.tipo === 'tercero'" class="tercero">
           <label>DNI
-            <input v-model="kiosk.responsable.tercero.dni" inputmode="numeric" maxlength="8" />
+            <input v-model="kiosk.responsable.tercero.dni" inputmode="numeric" maxlength="8" autocomplete="off"
+                  :aria-invalid="Boolean(errorTercero('dni'))" aria-describedby="err-ter-dni"
+                  @blur="tocado.dni = true" />
           </label>
-          <p v-if="kiosk.erroresTercero.dni" class="error">⚠ {{ kiosk.erroresTercero.dni }}</p>
-          <label>Nombre <input v-model="kiosk.responsable.tercero.nombre" /></label>
-          <p v-if="kiosk.erroresTercero.nombre" class="error">⚠ {{ kiosk.erroresTercero.nombre }}</p>
-          <label>Apellido <input v-model="kiosk.responsable.tercero.apellido" /></label>
-          <p v-if="kiosk.erroresTercero.apellido" class="error">⚠ {{ kiosk.erroresTercero.apellido }}</p>
+          <p v-if="errorTercero('dni')" id="err-ter-dni" class="error" role="alert">⚠ {{ errorTercero('dni') }}</p>
+
+          <label>Nombre
+            <input v-model="kiosk.responsable.tercero.nombre" autocomplete="off"
+                  :aria-invalid="Boolean(errorTercero('nombre'))" aria-describedby="err-ter-nombre"
+                  @blur="tocado.nombre = true" />
+          </label>
+          <p v-if="errorTercero('nombre')" id="err-ter-nombre" class="error" role="alert">⚠ {{ errorTercero('nombre') }}</p>
+
+          <label>Apellido
+            <input v-model="kiosk.responsable.tercero.apellido" autocomplete="off"
+                  :aria-invalid="Boolean(errorTercero('apellido'))" aria-describedby="err-ter-apellido"
+                  @blur="tocado.apellido = true" />
+          </label>
+          <p v-if="errorTercero('apellido')" id="err-ter-apellido" class="error" role="alert">⚠ {{ errorTercero('apellido') }}</p>
         </div>
       </div>
-
+      <p v-if="!kiosk.responsableValido" class="ayuda">
+        {{ kiosk.responsable.tipo === 'tercero'
+            ? 'Completá DNI, nombre y apellido de quien retira para continuar.'
+            : 'Elegí quién retira para continuar.' }}
+      </p>
       <button class="btn-principal" :disabled="!kiosk.puedeConfirmar || !conectado" @click="revisando = true">
         Revisar entrega
       </button>
@@ -229,6 +272,7 @@ async function confirmar() {
     color: #999;
     border-color: #e0e0e0;
 }
+.ayuda { color: #555; margin: 0; font-size: 1rem; }
 @media (max-width: 767px) {
   .panel-retiro { padding: 0.75rem; }
   .fila { gap: 0.5rem; }
@@ -236,4 +280,15 @@ async function confirmar() {
   .resumen th, .resumen td { padding: 0.4rem 0.3rem; overflow-wrap: anywhere; }
   .opciones .btn-opcion { flex: 1 1 100%; }
 }
+h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-transform: capitalize;   /* "Retiro: Desayuno" */
+}
+h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+.resumen th { font-weight: 700; }
 </style>
