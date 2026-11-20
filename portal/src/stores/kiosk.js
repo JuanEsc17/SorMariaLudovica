@@ -50,14 +50,16 @@ export const useKioskStore = defineStore('kiosk', () => {
     })
 
     const responsableValido = computed(() => {
-        if (!requiereResponsable.value) return true
         const r = responsable.value
-        if (r.tipo === 'persona') return estaSeleccionada(r.personaId)
+        // Si eligió tercero, se valida siempre (sea 1 persona o varias)
         if (r.tipo === 'tercero') {
             return validarDni(r.tercero.dni).valido
-            && validarNombre(r.tercero.nombre).valido
-            && validarNombre(r.tercero.apellido).valido
+                && validarNombre(r.tercero.nombre).valido
+                && validarNombre(r.tercero.apellido).valido
         }
+        // Con una sola persona, si no eligió tercero, retira ella misma
+        if (!requiereResponsable.value) return true
+        if (r.tipo === 'persona') return estaSeleccionada(r.personaId)
     return false
     })
 
@@ -97,6 +99,12 @@ export const useKioskStore = defineStore('kiosk', () => {
 
     function quitarPersona(personaId) {
         seleccionadas.value = seleccionadas.value.filter((i) => i.persona.id !== personaId)
+        // Si la quitada era la responsable, hay que volver a elegir
+        const r = responsable.value
+        if (r.tipo === 'persona' && r.personaId === personaId) {
+            r.tipo = null
+            r.personaId = null
+        }
     }
 
     async function cargarSectores() {
@@ -248,14 +256,14 @@ export const useKioskStore = defineStore('kiosk', () => {
         tipo_comida: comida.value,
         personas: seleccionadas.value.map((i) => i.persona.id),
     }
-    if (requiereResponsable.value) {
-        if (responsable.value.tipo === 'persona') {
-        cuerpo.responsable_id = responsable.value.personaId
-        } else {
-        const t = responsable.value.tercero
+    const r = responsable.value
+    if (r.tipo === 'tercero') {
+        const t = r.tercero
         cuerpo.responsable_tercero = { dni: t.dni.trim(), nombre: t.nombre.trim(), apellido: t.apellido.trim() }
-        }
+    } else if (requiereResponsable.value) {
+        cuerpo.responsable_id = r.personaId
     }
+    // con 1 persona y sin tercero no se manda nada: el back toma a esa persona
     return cuerpo
     }
 
