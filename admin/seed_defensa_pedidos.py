@@ -80,7 +80,7 @@ def run_seed_defensa():
 
             # 3. Usuario Jefe de Servicio
             email_jefe = "jefe.quirofano@hospital.com"
-            pass_plana = "password123"
+            pass_plana = "jefe123"
             jefe_user = db.session.scalar(select(Usuario).filter_by(email=email_jefe))
             if not jefe_user:
                 jefe_user = Usuario(
