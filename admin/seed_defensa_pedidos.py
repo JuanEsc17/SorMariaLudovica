@@ -202,7 +202,7 @@ def run_seed_defensa():
 
             def get_or_create_pedido(sector_id, fecha, estado, periodicidad=PeriodicidadEnum.diaria, motivo=None):
                 ped = db.session.scalar(
-                    select(Pedido).filter_by(sector_id=sector_id, fecha_desde=fecha, estado=estado)
+                    select(Pedido).filter_by(sector_id=sector_id, fecha_desde=fecha)
                 )
                 if not ped:
                     ped = Pedido(
@@ -217,140 +217,107 @@ def run_seed_defensa():
                     )
                     db.session.add(ped)
                     db.session.flush()
+                else:
+                    ped.estado = estado
+                    if motivo:
+                        ped.motivo_rechazo = motivo
+                    db.session.flush()
                 return ped
+
+            def ensure_detalle(pedido_id, personal_id, sector_id, fecha, tipo_comida, tipo_menu_id, condicion, estado_autorizacion):
+                det = db.session.scalar(
+                    select(DetallePedido).filter_by(
+                        personal_id=personal_id,
+                        sector_id=sector_id,
+                        fecha=fecha,
+                        tipo_comida=tipo_comida
+                    )
+                )
+                if not det:
+                    det = DetallePedido(
+                        pedido_id=pedido_id,
+                        personal_id=personal_id,
+                        sector_id=sector_id,
+                        fecha=fecha,
+                        tipo_comida=tipo_comida,
+                        tipo_menu_id=tipo_menu_id,
+                        condicion=condicion,
+                        estado_autorizacion=estado_autorizacion
+                    )
+                    db.session.add(det)
+                else:
+                    det.pedido_id = pedido_id
+                    det.condicion = condicion
+                    det.estado_autorizacion = estado_autorizacion
+                return det
 
             # Pedido 1: AUTORIZADO (histórico)
             ped_autorizado = get_or_create_pedido(
                 sector_quirofano.id, f_autorizado, EstadoPedidoEnum.autorizado
             )
-            # Crear detalles para ped_autorizado si no tiene
-            if not ped_autorizado.detalles:
-                detalles_a = [
-                    (personas_map["35123456"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
-                    (personas_map["38987654"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
-                    (personas_map["40111222"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
-                    (personas_map["36444555"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.no_autorizada), # para mostrar no autorizada
-                    (personas_map["35123456"], TipoComidaEnum.cena, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
-                ]
-                for pers, comida, cond, est_auth in detalles_a:
-                    db.session.add(DetallePedido(
-                        pedido_id=ped_autorizado.id,
-                        personal_id=pers.id,
-                        sector_id=sector_quirofano.id,
-                        fecha=f_autorizado,
-                        tipo_comida=comida,
-                        tipo_menu_id=pers.tipo_menu_id,
-                        condicion=cond,
-                        estado_autorizacion=est_auth
-                    ))
-                db.session.flush()
-                print(f"[+] Pedido #{ped_autorizado.id} AUTORIZADO creado para {f_autorizado}.")
-            else:
-                print(f"[✓] Pedido #{ped_autorizado.id} AUTORIZADO verificado.")
+            detalles_a = [
+                (personas_map["35123456"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
+                (personas_map["38987654"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
+                (personas_map["40111222"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
+                (personas_map["36444555"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.no_autorizada), # para mostrar no autorizada
+                (personas_map["35123456"], TipoComidaEnum.cena, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
+            ]
+            for pers, comida, cond, est_auth in detalles_a:
+                ensure_detalle(
+                    ped_autorizado.id, pers.id, sector_quirofano.id, f_autorizado,
+                    comida, pers.tipo_menu_id, cond, est_auth
+                )
+            db.session.flush()
+            print(f"[+] Pedido #{ped_autorizado.id} AUTORIZADO verificado para {f_autorizado}.")
 
             # Pedido 2: RECHAZADO (histórico con motivo)
             motivo_rechazo = "Supera la capacidad operativa de cocina para el turno asignado."
             ped_rechazado = get_or_create_pedido(
                 sector_quirofano.id, f_rechazado, EstadoPedidoEnum.rechazado, motivo=motivo_rechazo
             )
-            if not ped_rechazado.detalles:
-                for pers in [personas_map["35123456"], personas_map["38987654"]]:
-                    db.session.add(DetallePedido(
-                        pedido_id=ped_rechazado.id,
-                        personal_id=pers.id,
-                        sector_id=sector_quirofano.id,
-                        fecha=f_rechazado,
-                        tipo_comida=TipoComidaEnum.almuerzo,
-                        tipo_menu_id=pers.tipo_menu_id,
-                        condicion=CondicionEnum.regular,
-                        estado_autorizacion=EstadoAutorizacionEnum.no_autorizada
-                    ))
-                db.session.flush()
-                print(f"[+] Pedido #{ped_rechazado.id} RECHAZADO creado para {f_rechazado}.")
-            else:
-                print(f"[✓] Pedido #{ped_rechazado.id} RECHAZADO verificado.")
+            for pers in [personas_map["35123456"], personas_map["38987654"]]:
+                ensure_detalle(
+                    ped_rechazado.id, pers.id, sector_quirofano.id, f_rechazado,
+                    TipoComidaEnum.almuerzo, pers.tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.no_autorizada
+                )
+            db.session.flush()
+            print(f"[+] Pedido #{ped_rechazado.id} RECHAZADO verificado para {f_rechazado}.")
 
             # Pedido 3: CONFIRMADO VENCIDO (ayer) -> Para mostrar que NO se puede editar ni borrar
             ped_vencido = get_or_create_pedido(
                 sector_quirofano.id, f_vencido, EstadoPedidoEnum.confirmado
             )
-            if not ped_vencido.detalles:
-                db.session.add(DetallePedido(
-                    pedido_id=ped_vencido.id,
-                    personal_id=personas_map["35123456"].id,
-                    sector_id=sector_quirofano.id,
-                    fecha=f_vencido,
-                    tipo_comida=TipoComidaEnum.almuerzo,
-                    tipo_menu_id=personas_map["35123456"].tipo_menu_id,
-                    condicion=CondicionEnum.regular,
-                    estado_autorizacion=EstadoAutorizacionEnum.pendiente
-                ))
-                db.session.flush()
-                print(f"[+] Pedido #{ped_vencido.id} CONFIRMADO VENCIDO creado para {f_vencido}.")
-            else:
-                print(f"[✓] Pedido #{ped_vencido.id} CONFIRMADO VENCIDO verificado.")
+            ensure_detalle(
+                ped_vencido.id, personas_map["35123456"].id, sector_quirofano.id, f_vencido,
+                TipoComidaEnum.almuerzo, personas_map["35123456"].tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.pendiente
+            )
+            db.session.flush()
+            print(f"[+] Pedido #{ped_vencido.id} CONFIRMADO VENCIDO verificado para {f_vencido}.")
 
             # Pedido 4: CONFIRMADO VIGENTE (futuro: pasado mañana) -> Para mostrar que SÍ se puede editar y eliminar
             ped_vigente = get_or_create_pedido(
                 sector_quirofano.id, f_vigente, EstadoPedidoEnum.confirmado
             )
-            if not ped_vigente.detalles:
-                for pers in [personas_map["35123456"], personas_map["38987654"], personas_map["40111222"]]:
-                    db.session.add(DetallePedido(
-                        pedido_id=ped_vigente.id,
-                        personal_id=pers.id,
-                        sector_id=sector_quirofano.id,
-                        fecha=f_vigente,
-                        tipo_comida=TipoComidaEnum.almuerzo,
-                        tipo_menu_id=pers.tipo_menu_id,
-                        condicion=CondicionEnum.regular,
-                        estado_autorizacion=EstadoAutorizacionEnum.pendiente
-                    ))
-                db.session.flush()
-                print(f"[+] Pedido #{ped_vigente.id} CONFIRMADO VIGENTE creado para {f_vigente}.")
-            else:
-                print(f"[✓] Pedido #{ped_vigente.id} CONFIRMADO VIGENTE verificado.")
+            for pers in [personas_map["35123456"], personas_map["38987654"], personas_map["40111222"]]:
+                ensure_detalle(
+                    ped_vigente.id, pers.id, sector_quirofano.id, f_vigente,
+                    TipoComidaEnum.almuerzo, pers.tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.pendiente
+                )
+            db.session.flush()
+            print(f"[+] Pedido #{ped_vigente.id} CONFIRMADO VIGENTE verificado para {f_vigente}.")
 
             # Pedido 5: En OTRO SECTOR (Guardia) con el residente Martín Díaz para probar CONFLICTO 409
-            ped_guardia = db.session.scalar(
-                select(Pedido).filter_by(sector_id=sector_guardia.id, fecha_desde=f_vigente)
+            ped_guardia = get_or_create_pedido(
+                sector_guardia.id, f_vigente, EstadoPedidoEnum.confirmado
             )
-            if not ped_guardia:
-                ped_guardia = Pedido(
-                    sector_id=sector_guardia.id,
-                    usuario_creador_id=jefe_user.id,
-                    periodicidad=PeriodicidadEnum.diaria,
-                    fecha_desde=f_vigente,
-                    fecha_hasta=f_vigente,
-                    estado=EstadoPedidoEnum.confirmado,
-                    fecha_creacion=datetime.now(timezone.utc)
-                )
-                db.session.add(ped_guardia)
-                db.session.flush()
             
             residente_martin = personas_map["43888999"]
-            det_martin = db.session.scalar(
-                select(DetallePedido).filter_by(
-                    personal_id=residente_martin.id,
-                    fecha=f_vigente,
-                    tipo_comida=TipoComidaEnum.almuerzo
-                )
+            ensure_detalle(
+                ped_guardia.id, residente_martin.id, sector_guardia.id, f_vigente,
+                TipoComidaEnum.almuerzo, residente_martin.tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.pendiente
             )
-            if not det_martin:
-                db.session.add(DetallePedido(
-                    pedido_id=ped_guardia.id,
-                    personal_id=residente_martin.id,
-                    sector_id=sector_guardia.id,
-                    fecha=f_vigente,
-                    tipo_comida=TipoComidaEnum.almuerzo,
-                    tipo_menu_id=residente_martin.tipo_menu_id,
-                    condicion=CondicionEnum.regular,
-                    estado_autorizacion=EstadoAutorizacionEnum.pendiente
-                ))
-                db.session.flush()
-                print(f"[+] Residente Martín Díaz solicitado para Almuerzo en {sector_guardia.nombre} el {f_vigente} (listo para prueba de conflicto 409).")
-            else:
-                print("[✓] Conflicto de residente en otro sector ya preparado.")
+            db.session.flush()
+            print(f"[+] Residente Martín Díaz solicitado para Almuerzo en {sector_guardia.nombre} el {f_vigente} (listo para prueba de conflicto 409).")
 
             db.session.commit()
             print("================================================================")
