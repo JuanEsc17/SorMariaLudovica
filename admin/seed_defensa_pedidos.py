@@ -1,21 +1,23 @@
 """
-Script de Seed para la Defensa Oral: Módulo de Carga e Historial de Pedidos (Jefe de Servicio).
-Idempotente: se puede ejecutar múltiples veces sin duplicar registros ni romper datos existentes.
+Script de Seed para la Defensa Oral: Módulo de Carga e Historial de Pedidos.
+Sector asignado: 'Admisión de Camas' (rol Jefe de Servicio).
 
+Idempotente y seguro: se puede ejecutar múltiples veces sin duplicar registros.
 Prepara:
-1. Rol 'Jefe de Servicio' y Sector 'Quirófano'.
-2. Sector alternativo 'Guardia y Emergencias' (para pruebas de colisión 409 entre sectores).
-3. Usuario 'jefe.quirofano@hospital.com' con contraseña 'password123'.
-4. Cupos para Quirófano (Desayuno: 4, Almuerzo: 5, Merienda: 4, Cena: 3).
+1. Rol 'Jefe de Servicio' y Sector 'Admisión de Camas' (activo).
+2. Sector alternativo 'Guardia y Emergencias' (para prueba de colisión 409).
+3. Usuarios de prueba (jefe.admision@hospital.com y jefe.quirofano@hospital.com) con contraseña 'jefe123'.
+4. Cupos para Admisión de Camas (D:4, A:5, M:4, C:3).
 5. Catálogos (Tipos de Personal y Tipos de Menú).
-6. Personal Fijo en Quirófano (5 comensales con distintos tipos de menú).
-7. Residentes disponibles en el padrón del hospital (Sofía Martínez y Martín Díaz).
-8. Pedidos en el Historial con distintos estados:
-   - Pedido Autorizado (histórico): para mostrar 'Lo Pedido' vs 'Lo Autorizado (solo lectura)'.
-   - Pedido Rechazado (histórico): con motivo de rechazo visible.
-   - Pedido Confirmado Vencido (ayer): para demostrar bloqueo por horario de corte.
-   - Pedido Confirmado Vigente (futuro): para demostrar edición, baja y colisión 409 de fechas.
-   - Pedido en otro sector (Guardia): asignando al residente Martín Díaz para probar colisión 409 de comensales.
+6. Personal Fijo activo en 'Admisión de Camas' con distintos tipos de menú.
+7. Residentes disponibles en el padrón (Sofía Martínez y Martín Díaz).
+8. Limpieza de nombres ficticios (A1, B2) reemplazándolos por nombres profesionales.
+9. Pedidos de demostración en el Historial para 'Admisión de Camas':
+   - Autorizado: Lo solicitado vs lo autorizado (solo lectura).
+   - Rechazado: Con motivo de rechazo visible.
+   - Confirmado vencido: Para mostrar bloqueo por horario de corte.
+   - Confirmado vigente: Para mostrar edición, eliminación y colisión de fechas.
+   - Conflicto de comensal en otro sector (Guardia) con el residente Martín Díaz.
 """
 import os
 import sys
@@ -44,7 +46,7 @@ app = create_app()
 def run_seed_defensa():
     with app.app_context():
         print("================================================================")
-        print("  INICIANDO PREPARACIÓN DE BASE DE DATOS PARA LA DEFENSA ORAL  ")
+        print("  INICIANDO PREPARACIÓN DE DATOS: SECTOR 'ADMISIÓN DE CAMAS'   ")
         print("================================================================")
 
         try:
@@ -58,18 +60,26 @@ def run_seed_defensa():
             else:
                 print("[✓] Rol 'Jefe de Servicio' verificado.")
 
-            # 2. Sectores
-            sector_quirofano = db.session.scalar(select(Sector).filter_by(nombre='Quirófano'))
-            if not sector_quirofano:
-                sector_quirofano = Sector(nombre='Quirófano', descripcion='Sector de cirugías programadas y de guardia', activo=True)
-                db.session.add(sector_quirofano)
+            # 2. Sector principal: 'Admisión de Camas'
+            sector_admision = db.session.scalar(
+                select(Sector).filter(Sector.nombre.ilike("%Admisi%Cama%"))
+            )
+            if not sector_admision:
+                sector_admision = Sector(
+                    nombre="Admisión de Camas",
+                    descripcion="Gestión y asignación de camas de internación",
+                    activo=True
+                )
+                db.session.add(sector_admision)
                 db.session.flush()
-                print("[+] Sector 'Quirófano' creado.")
+                print("[+] Sector 'Admisión de Camas' creado.")
             else:
-                sector_quirofano.activo = True
-                print("[✓] Sector 'Quirófano' verificado.")
+                sector_admision.activo = True
+                print(f"[✓] Sector '{sector_admision.nombre}' verificado (ID: {sector_admision.id}).")
 
-            sector_guardia = db.session.scalar(select(Sector).filter_by(nombre='Guardia y Emergencias'))
+            sector_guardia = db.session.scalar(
+                select(Sector).filter(Sector.nombre.ilike("%Guardia%"))
+            )
             if not sector_guardia:
                 sector_guardia = Sector(nombre='Guardia y Emergencias', descripcion='Sector de urgencias', activo=True)
                 db.session.add(sector_guardia)
@@ -78,30 +88,44 @@ def run_seed_defensa():
             else:
                 sector_guardia.activo = True
 
-            # 3. Usuario Jefe de Servicio
-            email_jefe = "jefe.quirofano@hospital.com"
+            # 3. Usuarios Jefe de Servicio (aseguramos tanto jefe.admision como jefe.quirofano)
             pass_plana = "jefe123"
-            jefe_user = db.session.scalar(select(Usuario).filter_by(email=email_jefe))
-            if not jefe_user:
-                jefe_user = Usuario(
-                    nombre="Carlos",
-                    apellido="Rossi",
-                    dni="35123456",
-                    email=email_jefe,
-                    password=generate_password_hash(pass_plana),
-                    rol_id=rol_jefe.id,
-                    sector_id=sector_quirofano.id,
-                    activo=True
-                )
-                db.session.add(jefe_user)
-                db.session.flush()
-                print(f"[+] Usuario '{email_jefe}' creado con éxito.")
-            else:
-                jefe_user.password = generate_password_hash(pass_plana)
-                jefe_user.rol_id = rol_jefe.id
-                jefe_user.sector_id = sector_quirofano.id
-                jefe_user.activo = True
-                print(f"[✓] Usuario '{email_jefe}' actualizado (password: '{pass_plana}').")
+            hashed_pass = generate_password_hash(pass_plana)
+
+            def ensure_jefe_user(email, nombre, apellido, dni):
+                u = db.session.scalar(select(Usuario).filter_by(email=email))
+                if not u:
+                    u = Usuario(
+                        nombre=nombre,
+                        apellido=apellido,
+                        dni=dni,
+                        email=email,
+                        password=hashed_pass,
+                        rol_id=rol_jefe.id,
+                        sector_id=sector_admision.id,
+                        activo=True
+                    )
+                    db.session.add(u)
+                    db.session.flush()
+                    print(f"[+] Usuario '{email}' creado para '{sector_admision.nombre}'.")
+                else:
+                    u.password = hashed_pass
+                    u.rol_id = rol_jefe.id
+                    u.sector_id = sector_admision.id
+                    u.activo = True
+                    print(f"[✓] Usuario '{email}' actualizado para '{sector_admision.nombre}'.")
+                return u
+
+            user_admision = ensure_jefe_user("jefe.admision@hospital.com", "Gonzalo", "Martínez", "38111222")
+            user_quirofano = ensure_jefe_user("jefe.quirofano@hospital.com", "Carlos", "Rossi", "35123456")
+            
+            # Cualquier otro usuario asignado a este sector con rol Jefe de Servicio se actualiza la clave
+            otros_jefes = db.session.query(Usuario).filter_by(sector_id=sector_admision.id, rol_id=rol_jefe.id).all()
+            for uj in otros_jefes:
+                uj.password = hashed_pass
+                uj.activo = True
+
+            jefe_actor = user_admision or user_quirofano
 
             # 4. Configuración del sistema (horario de corte a las 18:00)
             config = db.session.scalar(select(ConfiguracionSistema).limit(1))
@@ -125,7 +149,7 @@ def run_seed_defensa():
                 config.horario_corte = "18:00"
                 print("[✓] Horario de corte del sistema fijado en 18:00 hs.")
 
-            # 5. Cupos para Quirófano (moderados para demostrar excepciones con facilidad)
+            # 5. Cupos para Admisión de Camas
             cupos_config = [
                 (TipoComidaEnum.desayuno, 4),
                 (TipoComidaEnum.almuerzo, 5),
@@ -133,13 +157,13 @@ def run_seed_defensa():
                 (TipoComidaEnum.cena, 3),
             ]
             for comida, cant in cupos_config:
-                cupo_item = db.session.scalar(select(Cupo).filter_by(sector_id=sector_quirofano.id, tipo_comida=comida))
+                cupo_item = db.session.scalar(select(Cupo).filter_by(sector_id=sector_admision.id, tipo_comida=comida))
                 if not cupo_item:
-                    db.session.add(Cupo(sector_id=sector_quirofano.id, tipo_comida=comida, cantidad=cant))
+                    db.session.add(Cupo(sector_id=sector_admision.id, tipo_comida=comida, cantidad=cant))
                 else:
                     cupo_item.cantidad = cant
             db.session.flush()
-            print("[✓] Cupos de Quirófano fijados: D:4, A:5, M:4, C:3.")
+            print(f"[✓] Cupos de {sector_admision.nombre} fijados: D:4, A:5, M:4, C:3.")
 
             # 6. Catálogos (Tipos de Personal y Menú)
             def ensure_catalog(model, nombre):
@@ -158,14 +182,14 @@ def run_seed_defensa():
             menu_celiaco = ensure_catalog(TipoMenu, "Celíaco")
             menu_sodio = ensure_catalog(TipoMenu, "Bajo en Sodio")
 
-            # 7. Personal Fijo de Quirófano y Residentes
+            # 7. Personal Fijo para Admisión de Camas
             personal_data = [
-                {"dni": "35123456", "nombre": "Gonzalo", "apellido": "Pérez", "tipo_id": tipo_fijo.id, "menu_id": menu_general.id, "sector_id": sector_quirofano.id},
-                {"dni": "38987654", "nombre": "Mariana", "apellido": "Gómez", "tipo_id": tipo_fijo.id, "menu_id": menu_celiaco.id, "sector_id": sector_quirofano.id},
-                {"dni": "40111222", "nombre": "Lucas", "apellido": "Fernández", "tipo_id": tipo_fijo.id, "menu_id": menu_vegetariano.id, "sector_id": sector_quirofano.id},
-                {"dni": "36444555", "nombre": "Andrea", "apellido": "Morales", "tipo_id": tipo_fijo.id, "menu_id": menu_general.id, "sector_id": sector_quirofano.id},
-                {"dni": "37888999", "nombre": "Juan", "apellido": "Domínguez", "tipo_id": tipo_fijo.id, "menu_id": menu_sodio.id, "sector_id": sector_quirofano.id},
-                # Residentes rotativos (sin sector asignado en su ficha, se buscan e incorporan dinámicamente)
+                {"dni": "35123456", "nombre": "Gonzalo", "apellido": "Pérez", "tipo_id": tipo_fijo.id, "menu_id": menu_general.id, "sector_id": sector_admision.id},
+                {"dni": "38987654", "nombre": "Mariana", "apellido": "Gómez", "tipo_id": tipo_fijo.id, "menu_id": menu_celiaco.id, "sector_id": sector_admision.id},
+                {"dni": "40111222", "nombre": "Lucas", "apellido": "Fernández", "tipo_id": tipo_fijo.id, "menu_id": menu_vegetariano.id, "sector_id": sector_admision.id},
+                {"dni": "36444555", "nombre": "Andrea", "apellido": "Morales", "tipo_id": tipo_fijo.id, "menu_id": menu_general.id, "sector_id": sector_admision.id},
+                {"dni": "37888999", "nombre": "Juan", "apellido": "Domínguez", "tipo_id": tipo_fijo.id, "menu_id": menu_sodio.id, "sector_id": sector_admision.id},
+                # Residentes rotativos (sin sector en ficha, se buscan e incorporan dinámicamente)
                 {"dni": "41555666", "nombre": "Sofía", "apellido": "Martínez", "tipo_id": tipo_residente.id, "menu_id": menu_general.id, "sector_id": None},
                 {"dni": "43888999", "nombre": "Martín", "apellido": "Díaz", "tipo_id": tipo_residente.id, "menu_id": menu_celiaco.id, "sector_id": None},
             ]
@@ -186,13 +210,36 @@ def run_seed_defensa():
                     db.session.add(p_obj)
                     db.session.flush()
                 else:
+                    p_obj.nombre = p_dict["nombre"]
+                    p_obj.apellido = p_dict["apellido"]
                     p_obj.sector_id = p_dict["sector_id"]
                     p_obj.activo = True
                     p_obj.tipo_menu_id = p_dict["menu_id"]
                 personas_map[p_dict["dni"]] = p_obj
-            print("[✓] Personal Fijo y Residentes de prueba preparados.")
 
-            # 8. Pedidos de Demostración en el Historial
+            # Limpiar comensales con nombres ficticios o con números (ej. 'A1', 'B2')
+            nombres_reemplazo = [
+                ("Alejandro", "Morales"),
+                ("Beatriz", "Navarro"),
+                ("Carlos", "Benítez"),
+                ("Daniela", "Gutiérrez"),
+                ("Emiliano", "Castro"),
+                ("Florencia", "Ríos"),
+            ]
+            idx_reemplazo = 0
+            for p in db.session.query(Personal).all():
+                nom = p.nombre or ""
+                ape = p.apellido or ""
+                if any(char.isdigit() for char in (nom + ape)) or len(nom.strip()) <= 2 or len(ape.strip()) <= 2:
+                    rep_nom, rep_ape = nombres_reemplazo[idx_reemplazo % len(nombres_reemplazo)]
+                    p.nombre = rep_nom
+                    p.apellido = rep_ape
+                    idx_reemplazo += 1
+                    print(f"[✓] Comensal DNI {p.dni} renombrado a {rep_nom} {rep_ape}.")
+            db.session.flush()
+            print(f"[✓] Personal Fijo de '{sector_admision.nombre}' y Residentes preparados.")
+
+            # 8. Pedidos de Demostración en el Historial para Admisión de Camas
             hoy = date.today()
             f_autorizado = hoy - timedelta(days=3)
             f_rechazado = hoy - timedelta(days=2)
@@ -207,7 +254,7 @@ def run_seed_defensa():
                 if not ped:
                     ped = Pedido(
                         sector_id=sector_id,
-                        usuario_creador_id=jefe_user.id,
+                        usuario_creador_id=jefe_actor.id,
                         periodicidad=periodicidad,
                         fecha_desde=fecha,
                         fecha_hasta=fecha,
@@ -251,10 +298,17 @@ def run_seed_defensa():
                     det.estado_autorizacion = estado_autorizacion
                 return det
 
-            # Pedido 1: AUTORIZADO (histórico)
+            # Pedido 1: AUTORIZADO (histórico en Admisión de Camas)
             ped_autorizado = get_or_create_pedido(
-                sector_quirofano.id, f_autorizado, EstadoPedidoEnum.autorizado
+                sector_admision.id, f_autorizado, EstadoPedidoEnum.autorizado
             )
+            # Limpiar detalles viejos con nombres ficticios en este pedido
+            ids_admision_validos = [p.id for p in personas_map.values()]
+            db.session.query(DetallePedido).filter(
+                DetallePedido.pedido_id == ped_autorizado.id,
+                ~DetallePedido.personal_id.in_(ids_admision_validos)
+            ).delete(synchronize_session=False)
+
             detalles_a = [
                 (personas_map["35123456"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
                 (personas_map["38987654"], TipoComidaEnum.almuerzo, CondicionEnum.regular, EstadoAutorizacionEnum.autorizada),
@@ -264,7 +318,7 @@ def run_seed_defensa():
             ]
             for pers, comida, cond, est_auth in detalles_a:
                 ensure_detalle(
-                    ped_autorizado.id, pers.id, sector_quirofano.id, f_autorizado,
+                    ped_autorizado.id, pers.id, sector_admision.id, f_autorizado,
                     comida, pers.tipo_menu_id, cond, est_auth
                 )
             db.session.flush()
@@ -273,11 +327,11 @@ def run_seed_defensa():
             # Pedido 2: RECHAZADO (histórico con motivo)
             motivo_rechazo = "Supera la capacidad operativa de cocina para el turno asignado."
             ped_rechazado = get_or_create_pedido(
-                sector_quirofano.id, f_rechazado, EstadoPedidoEnum.rechazado, motivo=motivo_rechazo
+                sector_admision.id, f_rechazado, EstadoPedidoEnum.rechazado, motivo=motivo_rechazo
             )
             for pers in [personas_map["35123456"], personas_map["38987654"]]:
                 ensure_detalle(
-                    ped_rechazado.id, pers.id, sector_quirofano.id, f_rechazado,
+                    ped_rechazado.id, pers.id, sector_admision.id, f_rechazado,
                     TipoComidaEnum.almuerzo, pers.tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.no_autorizada
                 )
             db.session.flush()
@@ -285,10 +339,10 @@ def run_seed_defensa():
 
             # Pedido 3: CONFIRMADO VENCIDO (ayer) -> Para mostrar que NO se puede editar ni borrar
             ped_vencido = get_or_create_pedido(
-                sector_quirofano.id, f_vencido, EstadoPedidoEnum.confirmado
+                sector_admision.id, f_vencido, EstadoPedidoEnum.confirmado
             )
             ensure_detalle(
-                ped_vencido.id, personas_map["35123456"].id, sector_quirofano.id, f_vencido,
+                ped_vencido.id, personas_map["35123456"].id, sector_admision.id, f_vencido,
                 TipoComidaEnum.almuerzo, personas_map["35123456"].tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.pendiente
             )
             db.session.flush()
@@ -296,11 +350,11 @@ def run_seed_defensa():
 
             # Pedido 4: CONFIRMADO VIGENTE (futuro: pasado mañana) -> Para mostrar que SÍ se puede editar y eliminar
             ped_vigente = get_or_create_pedido(
-                sector_quirofano.id, f_vigente, EstadoPedidoEnum.confirmado
+                sector_admision.id, f_vigente, EstadoPedidoEnum.confirmado
             )
             for pers in [personas_map["35123456"], personas_map["38987654"], personas_map["40111222"]]:
                 ensure_detalle(
-                    ped_vigente.id, pers.id, sector_quirofano.id, f_vigente,
+                    ped_vigente.id, pers.id, sector_admision.id, f_vigente,
                     TipoComidaEnum.almuerzo, pers.tipo_menu_id, CondicionEnum.regular, EstadoAutorizacionEnum.pendiente
                 )
             db.session.flush()
@@ -323,9 +377,9 @@ def run_seed_defensa():
             print("================================================================")
             print("  ¡BASE DE DATOS PREPARADA CON ÉXITO PARA LA DEFENSA ORAL!     ")
             print("================================================================")
-            print(f"  Usuario:  {email_jefe}")
+            print(f"  Sector:   {sector_admision.nombre}")
+            print(f"  Usuarios: jefe.admision@hospital.com / jefe.quirofano@hospital.com")
             print(f"  Password: {pass_plana}")
-            print(f"  Sector:   {sector_quirofano.nombre}")
             print(f"  Fecha Pedido Vigente: {f_vigente} (Pedido #{ped_vigente.id})")
             print("================================================================")
 
